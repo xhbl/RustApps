@@ -1,0 +1,85 @@
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { resolveLang, translator, type Lang, type ResolvedLang, type Translator } from "./i18n";
+
+const STORAGE_KEY = "xlucihub.settings.v1";
+
+interface StoredSettings {
+  showDisabled: boolean;
+  showUnconnected: boolean;
+  multiWindow: boolean;
+  language: Lang;
+}
+
+const defaults: StoredSettings = {
+  showDisabled: true,
+  showUnconnected: true,
+  multiWindow: true,
+  language: "auto",
+};
+
+function loadSettings(): StoredSettings {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Partial<StoredSettings>;
+    const language =
+      parsed.language === "zh-CN" || parsed.language === "en" || parsed.language === "auto"
+        ? parsed.language
+        : "auto";
+    return {
+      showDisabled: typeof parsed.showDisabled === "boolean" ? parsed.showDisabled : true,
+      showUnconnected: typeof parsed.showUnconnected === "boolean" ? parsed.showUnconnected : true,
+      multiWindow: typeof parsed.multiWindow === "boolean" ? parsed.multiWindow : true,
+      language,
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+interface SettingsContextValue extends StoredSettings {
+  lang: ResolvedLang;
+  t: Translator;
+  setShowDisabled: (value: boolean) => void;
+  setShowUnconnected: (value: boolean) => void;
+  setMultiWindow: (value: boolean) => void;
+  setLanguage: (value: Lang) => void;
+}
+
+const SettingsContext = createContext<SettingsContextValue | null>(null);
+
+export function SettingsProvider({ children }: { children: ReactNode }) {
+  const [settings, setSettings] = useState<StoredSettings>(loadSettings);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+    } catch {
+      // When storage is unavailable (private mode), settings still apply to this session
+    }
+  }, [settings]);
+
+  const lang = useMemo(() => resolveLang(settings.language), [settings.language]);
+  const t = useMemo(() => translator(lang), [lang]);
+
+  const value = useMemo<SettingsContextValue>(
+    () => ({
+      ...settings,
+      lang,
+      t,
+      setShowDisabled: (showDisabled) => setSettings((prev) => ({ ...prev, showDisabled })),
+      setShowUnconnected: (showUnconnected) => setSettings((prev) => ({ ...prev, showUnconnected })),
+      setMultiWindow: (multiWindow) => setSettings((prev) => ({ ...prev, multiWindow })),
+      setLanguage: (language) => setSettings((prev) => ({ ...prev, language })),
+    }),
+    [settings, lang, t],
+  );
+
+  return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;
+}
+
+export function useSettings(): SettingsContextValue {
+  const ctx = useContext(SettingsContext);
+  if (!ctx) throw new Error("useSettings must be used inside SettingsProvider");
+  return ctx;
+}

@@ -1,0 +1,15 @@
+# Normalise line endings across platforms.
+* text=auto
+
+# Shell scripts must keep LF even on Windows checkouts, or "bad interpreter" appears.
+*.sh text eol=lf
+# PowerShell scripts are edited on Windows.
+*.ps1 text eol=crlf
+
+# Binaries: never touch them.
+*.jks binary
+*.jar binary
+*.png binary
+*.ico binary
+*.icns binary
+*.apk binary

@@ -1,0 +1,992 @@
+:root {
+  font-family: "Inter", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+  color: #1f2937;
+  background-color: #f4f6fb;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+}
+
+.app {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---------- Top toolbar ---------- */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 8px;
+  /* Mobile: the toolbar background extends into the status bar and the content shifts down to clear it */
+  padding: calc(8px + var(--sbh, 0px)) 10px 8px;
+  background: #ffffff;
+  border-bottom: 1px solid #e5e8f0;
+}
+
+.topbar-side {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.topbar-side.end {
+  justify-content: flex-end;
+}
+
+/* Same size as the right-hand control (36x36, 10px radius) so both ends carry equal weight */
+.app-logo {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  overflow: hidden;
+  display: block;
+}
+
+.logo-button {
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+.logo-button:hover {
+  box-shadow: 0 0 0 3px #dbeafe;
+}
+.logo-button:active {
+  transform: scale(0.94);
+}
+
+/* ---------- Settings panel ---------- */
+.settings-panel {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 40;
+  width: min(280px, calc(100vw - 24px));
+  padding: 12px 14px;
+  border: 1px solid #e5e8f0;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.14);
+}
+
+.settings-list {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 0.86rem;
+}
+
+.settings-row dt {
+  flex: 0 0 auto;
+  color: #64748b;
+}
+
+.settings-row dd {
+  margin: 0;
+  min-width: 0;
+  text-align: right;
+  color: #1f2937;
+}
+
+.enable-toggle.compact {
+  gap: 0;
+}
+
+.settings-select {
+  max-width: 168px;
+  padding: 5px 8px;
+  border: 1px solid #dbe1ea;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #1f2937;
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.logo-image {
+  width: 100%;
+  height: 100%;
+  display: block;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+.topbar-title {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.nav-button {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  border-radius: 10px;
+  background: #eff6ff;
+  color: #2563eb;
+  cursor: pointer;
+  transition: background-color 0.16s, transform 0.08s;
+}
+
+.nav-button:hover {
+  background: #dbeafe;
+}
+
+.nav-button:active {
+  transform: scale(0.94);
+}
+
+.nav-button svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* ---------- Content ---------- */
+.content {
+  flex: 1;
+  padding: 28px 32px;
+  max-width: 1200px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+/* Banners stick below the toolbar so feedback stays visible when acting on a card far down the list, and two never overlap */
+.banner-stack {
+  position: sticky;
+  top: 53px; /* toolbar: 8 + 36 + 8 + 1px border */
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-bottom: 10px;
+  background: #f4f6fb;
+}
+.banner-stack:empty {
+  display: none;
+}
+
+.error-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  font-size: 0.9rem;
+}
+
+.notice-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1d4ed8;
+  font-size: 0.9rem;
+}
+
+.state-panel {
+  padding: 60px 20px;
+  text-align: center;
+  color: #6b7280;
+}
+
+.empty-state {
+  padding: 80px 20px;
+  text-align: center;
+  color: #6b7280;
+}
+
+.empty-icon {
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 18px;
+  color: #94a3b8;
+}
+
+.empty-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.empty-state h2 {
+  margin: 0 0 8px;
+  color: #334155;
+  font-size: 1.15rem;
+}
+
+.empty-state p {
+  margin: 0 0 24px;
+  font-size: 0.9rem;
+}
+
+/* ---------- Device card ---------- */
+.device-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 18px;
+  align-items: start;
+}
+
+.device-card {
+  position: relative;
+  background: #ffffff;
+  border: 1px solid #e5e8f0;
+  border-radius: 14px;
+  padding: 20px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04), 0 6px 18px rgba(15, 23, 42, 0.03);
+  transition: transform 0.18s, box-shadow 0.18s, border-color 0.18s;
+  cursor: pointer;
+  /* Allow vertical scrolling; horizontal gestures belong to dragging */
+  touch-action: pan-y;
+  /* No text selection or system menu during a long press (Android's threshold is shorter than 420 ms) */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Card being dragged: follows the pointer, lifts, covers its neighbours */
+.device-card.dragging {
+  z-index: 20;
+  cursor: grabbing;
+  transition: none;
+  box-shadow: 0 18px 40px rgba(15, 23, 42, 0.18);
+  border-color: #93c5fd;
+}
+
+/* Drop indicator: a line above or below the target card */
+.device-card.drop-before::after,
+.device-card.drop-after::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  height: 3px;
+  border-radius: 3px;
+  background: #2563eb;
+  pointer-events: none;
+}
+
+.device-card.drop-before::after {
+  top: -9px;
+}
+
+.device-card.drop-after::after {
+  bottom: -9px;
+}
+
+body.is-dragging {
+  cursor: grabbing;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+body.is-dragging .device-card {
+  cursor: grabbing;
+}
+
+.device-card:hover {
+  transform: translateY(-2px);
+  border-color: #bfdbfe;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.08), 0 12px 28px rgba(15, 23, 42, 0.06);
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+/* Status dot: green = online, red = offline, grey = checking */
+.status-dot {
+  flex: 0 0 auto;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #cbd5e1;
+}
+
+.status-dot.online {
+  background: #22c55e;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.16);
+}
+
+.status-dot.offline {
+  background: #ef4444;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.16);
+}
+
+.status-dot.checking {
+  animation: dot-pulse 1.4s ease-in-out infinite;
+}
+
+/* Disabled: a static grey dot, no pulse */
+.status-dot.disabled {
+  background: #cbd5e1;
+  box-shadow: none;
+}
+
+@keyframes dot-pulse {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+
+/* Name and address are themselves the "open LuCI" target, styled as borderless buttons */
+.card-link {
+  padding: 3px 0;
+  margin-top: -3px;
+  margin-bottom: -3px;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 0.15s ease;
+}
+
+.card-link:hover:not(:disabled) {
+  color: #2563eb;
+}
+
+.card-link:disabled {
+  cursor: progress;
+}
+
+.card-link[aria-disabled="true"] {
+  cursor: default;
+}
+
+.card-link:focus-visible {
+  outline: 2px solid #93c5fd;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.card-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: 1.02rem;
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.card-name.card-link:hover:not(:disabled) {
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+
+.badge {
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.badge.manual {
+  color: #b45309;
+  background: #fef3c7;
+}
+
+/* Address on the right, name takes the remaining space */
+.card-address {
+  flex: 0 0 auto;
+  margin-left: auto;
+  max-width: 52%;
+  font-size: 0.78rem;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Chevron at the top right: the action row starts collapsed and this opens it */
+.card-toggle {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  margin: -4px -7px -4px 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #94a3b8;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.15s, color 0.15s;
+}
+
+.card-toggle:hover {
+  background: #f1f5f9;
+  color: #334155;
+}
+
+.card-toggle svg {
+  width: 16px;
+  height: 16px;
+  transition: transform 0.2s ease;
+}
+
+.device-card.expanded .card-toggle {
+  color: #2563eb;
+}
+
+.device-card.expanded .card-toggle svg {
+  transform: rotate(180deg);
+}
+
+.card-info {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 0;
+}
+
+/* dt/dd take part in the grid above, saving a pointless wrapper */
+.card-info > div {
+  display: contents;
+}
+
+.card-info dt {
+  color: #94a3b8;
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.card-info dd {
+  margin: 0;
+  min-width: 0;
+  color: #334155;
+  font-size: 0.78rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.card-offline {
+  margin: 0;
+  padding: 12px;
+  border-radius: 10px;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 0.8rem;
+}
+
+.card-offline.muted {
+  background: #f8fafc;
+  color: #94a3b8;
+}
+
+.mono {
+  font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font-size: 0.82rem;
+}
+
+/* The action row is zero-height by default and animates with grid 0fr -> 1fr, with no JS measuring */
+.card-actions-wrap {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.22s ease;
+}
+
+.card-actions-wrap > .card-actions {
+  min-height: 0;
+  overflow: hidden;
+  padding-top: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.18s ease, visibility 0s linear 0.22s;
+}
+
+.device-card.expanded {
+  border-color: #bfdbfe;
+}
+
+.device-card.expanded .card-actions-wrap {
+  grid-template-rows: 1fr;
+}
+
+.device-card.expanded .card-actions {
+  padding-top: 14px;
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.18s ease 0.04s, visibility 0s;
+}
+
+.card-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* Reboot / Edit / Delete share the row equally and are the same size */
+.card-actions .button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-left: 8px;
+  padding-right: 8px;
+}
+
+/* ---------- Buttons ---------- */
+.button {
+  border: 1px solid transparent;
+  border-radius: 9px;
+  padding: 9px 16px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color 0.16s, border-color 0.16s, transform 0.08s, box-shadow 0.16s;
+  white-space: nowrap;
+}
+
+.button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.button.primary {
+  color: #ffffff;
+  background: #2563eb;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.22);
+}
+
+.button.primary:hover:not(:disabled) {
+  background: #1d4ed8;
+}
+
+.button.secondary {
+  color: #334155;
+  background: #ffffff;
+  border-color: #d8dde8;
+}
+
+.button.secondary:hover {
+  background: #f8fafc;
+  border-color: #c3cad8;
+}
+
+.button.ghost {
+  color: #475569;
+  background: #f1f5f9;
+}
+
+.button.ghost:hover {
+  background: #e2e8f0;
+}
+
+.button.danger-ghost {
+  color: #dc2626;
+  background: #fef2f2;
+}
+
+.button.danger-ghost:hover {
+  background: #fee2e2;
+}
+
+.button.danger {
+  color: #ffffff;
+  background: #dc2626;
+}
+
+.button.danger:hover {
+  background: #b91c1c;
+}
+
+.icon-button {
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+
+.icon-button:hover {
+  color: #475569;
+  background: #f1f5f9;
+}
+
+/* ---------- Dialog ---------- */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  z-index: 100;
+}
+
+.modal {
+  width: min(560px, 100%);
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  background: #ffffff;
+  border-radius: 16px;
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.24);
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 24px;
+  border-bottom: 1px solid #eef1f6;
+}
+
+.modal-header h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.modal-body {
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 16px 24px;
+  border-top: 1px solid #eef1f6;
+}
+
+/* Form footer: the enable switch on the left, Cancel/Save on the right */
+.device-form-footer {
+  justify-content: space-between;
+  align-items: center;
+}
+
+.device-form-footer .modal-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.enable-toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.88rem;
+  color: #475569;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.enable-toggle input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+.enable-toggle .switch {
+  position: relative;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 20px;
+  border-radius: 999px;
+  background: #cbd5e1;
+  transition: background 0.18s ease;
+}
+
+.enable-toggle .switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.25);
+  transition: transform 0.18s ease;
+}
+
+.enable-toggle input:checked + .switch {
+  background: #2563eb;
+}
+
+.enable-toggle input:checked + .switch::after {
+  transform: translateX(16px);
+}
+
+.enable-toggle input:focus-visible + .switch {
+  outline: 2px solid #93c5fd;
+  outline-offset: 2px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+
+.field > span {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #475569;
+}
+
+.field input,
+.field select {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid #d8dde8;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #1f2937;
+  font-family: inherit;
+  font-size: 0.9rem;
+  outline: none;
+  transition: border-color 0.16s, box-shadow 0.16s;
+}
+
+.field input:focus,
+.field select:focus {
+  border-color: #60a5fa;
+  box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.18);
+}
+
+.field-row {
+  display: flex;
+  gap: 12px;
+}
+
+.field-port {
+  flex: 0 0 100px;
+}
+
+.field-host {
+  flex: 2;
+}
+
+.password-input {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.toggle-password {
+  flex: 0 0 auto;
+  border: 1px solid #d8dde8;
+  background: #f8fafc;
+  color: #475569;
+  border-radius: 8px;
+  padding: 9px 10px;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.toggle-password:hover {
+  background: #eef2f7;
+}
+
+.hint {
+  font-size: 0.76rem;
+  color: #94a3b8;
+  line-height: 1.4;
+}
+
+.confirm-modal {
+  padding: 24px;
+}
+
+.confirm-modal h2 {
+  margin: 0 0 10px;
+  font-size: 1.1rem;
+}
+
+.confirm-modal p {
+  margin: 0 0 20px;
+  color: #475569;
+  font-size: 0.9rem;
+}
+
+.confirm-modal .modal-footer {
+  padding: 0;
+  border: none;
+}
+
+/* ---------- Footer ---------- */
+.footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 12px 32px;
+  font-size: 0.78rem;
+  color: #94a3b8;
+  border-top: 1px solid #e5e8f0;
+  background: #ffffff;
+}
+
+.footer-text {
+  min-width: 0;
+  text-align: center;
+}
+
+.footer-hidden {
+  margin-left: 6px;
+  color: #94a3b8;
+  font-size: 0.74rem;
+}
+
+.footer-refresh {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #2563eb;
+  font-size: 0.78rem;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.footer-refresh:hover:not(:disabled) {
+  background: #eff6ff;
+}
+
+.footer-refresh:disabled {
+  color: #94a3b8;
+  cursor: default;
+}
+
+/* Narrow phone screens: tighten the spacing a little */
+@media (max-width: 640px) {
+  .topbar {
+    padding: calc(6px + var(--sbh, 0px)) 8px 6px;
+  }
+  /* toolbar height 6 + 36 + 6 + 1px; banners sit right below it */
+  .banner-stack {
+    top: calc(49px + var(--sbh, 0px));
+    gap: 8px;
+    padding-bottom: 8px;
+  }
+  .error-banner,
+  .notice-banner {
+    padding: 10px 12px;
+    font-size: 0.85rem;
+  }
+  /* On phones, give as much of the screen to the content as possible */
+  .content {
+    padding: 8px 6px;
+  }
+  .device-grid {
+    gap: 8px;
+    grid-template-columns: 1fr;
+  }
+  .device-card {
+    padding: 10px;
+    border-radius: 11px;
+  }
+  .card-head {
+    gap: 6px;
+    margin-bottom: 7px;
+  }
+  /* Narrow screens drop the login-method label and give the width to name and address */
+  .badge {
+    display: none;
+  }
+  .card-info {
+    gap: 3px 9px;
+  }
+  .card-offline {
+    padding: 8px;
+  }
+  .card-actions {
+    gap: 6px;
+  }
+  .device-card.expanded .card-actions {
+    padding-top: 8px;
+  }
+  /* Narrow screens give more width to the device name */
+  .card-address {
+    max-width: 44%;
+  }
+  .card-toggle {
+    width: 24px;
+    height: 24px;
+    margin-right: -4px;
+  }
+  /* On touch screens enlarge the tap area of name/address vertically; a negative margin keeps the layout unchanged */
+  .card-link {
+    padding: 6px 0;
+    margin-top: -6px;
+    margin-bottom: -6px;
+  }
+  .field-row {
+    flex-direction: column;
+  }
+  .field-port {
+    flex: 1;
+  }
+  .footer {
+    padding: 6px 8px;
+    gap: 8px;
+  }
+}
