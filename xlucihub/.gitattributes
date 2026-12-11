@@ -3,6 +3,9 @@
 
 # Shell scripts must keep LF even on Windows checkouts, or "bad interpreter" appears.
 *.sh text eol=lf
+# A Dockerfile with CRLF breaks on every instruction: the "RUN cd /tmp\r" style line ends the
+# command at the carriage return.
+Dockerfile* text eol=lf
 # PowerShell scripts are edited on Windows.
 *.ps1 text eol=crlf
 
