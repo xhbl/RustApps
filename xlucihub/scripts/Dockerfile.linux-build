@@ -1,0 +1,73 @@
+# Build environment for the XLuciHub Linux package
+# (`scripts/build-linux.sh --docker`).
+#
+# Why a container at all
+# ----------------------
+# A binary links against the glibc of the machine that produced it: every GLIBC_* symbol the
+# linker leaves behind must exist on the target. Building on a current desktop pins the package
+# to that desktop's glibc. Building against an older one lowers that floor once, for everybody.
+#
+# The floor here is Ubuntu 22.04 (glibc 2.35), and it is set by WebKitGTK rather than chosen:
+# this is a Tauri app, so the build needs the webkit2gtk-4.1 development headers, and 4.1 only
+# exists on distributions new enough to carry it. RHEL 8 / glibc 2.28 - the floor xgview reaches
+# by building FFmpeg itself in rockylinux:8 - is not available to us, because there is no
+# webkit2gtk-4.1 there to link against. 22.04 is the oldest base that has both, so it is what
+# the image uses.
+#
+# The runtime dependency is unchanged: the produced binary still takes WebKitGTK 4.1 and GTK3
+# from the target system, exactly as the Windows build takes WebView2 from Windows. Nothing is
+# bundled by this image; it only decides which glibc the binary asks for.
+#
+# What the image carries
+# ----------------------
+# - The Tauri 2 Linux prerequisites: a C toolchain, pkg-config, the WebKitGTK 4.1 / GTK3 /
+#   librsvg / libayatana-appindicator / libxdo development packages, and patchelf for the
+#   optional AppImage bundle.
+# - Node.js: the frontend is a Vite app, and `tauri build` runs `npm run build` through
+#   beforeBuildCommand. This is the difference from xgview, which is Rust only and needs none.
+# - A minimal stable Rust toolchain, installed the way a developer would install it.
+#
+# The base image is a build argument so `--docker-image` can pick another distribution that
+# ships webkit2gtk-4.1 (Debian 12, Ubuntu 24.04); the floor moves with it.
+ARG BASE_IMAGE=ubuntu:22.04
+FROM ${BASE_IMAGE}
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        build-essential pkg-config curl ca-certificates file xz-utils rsync \
+        libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev \
+        libayatana-appindicator3-dev libxdo-dev libssl-dev \
+        patchelf \
+    && rm -rf /var/lib/apt/lists/*
+
+# Node.js from the official tarball rather than a distribution package or a third-party apt
+# repository: one pinned version, no extra key to trust, and npm comes with it.
+ARG NODE_VERSION=22.14.0
+RUN case "$(dpkg --print-architecture)" in \
+        amd64) node_arch=x64 ;; \
+        arm64) node_arch=arm64 ;; \
+        *)     echo "unsupported architecture: $(dpkg --print-architecture)" >&2; exit 1 ;; \
+    esac \
+    && curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${node_arch}.tar.xz" \
+        -o /tmp/node.tar.xz \
+    && tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1 \
+    && rm -f /tmp/node.tar.xz \
+    && node --version && npm --version
+
+# A minimal stable tool chain. `--no-modify-path` keeps the Dockerfile's own PATH authoritative.
+ENV RUSTUP_HOME=/usr/local/rustup \
+    CARGO_HOME=/usr/local/cargo \
+    PATH=/usr/local/cargo/bin:$PATH
+
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+        -o /tmp/rustup-init.sh \
+    && sh /tmp/rustup-init.sh -y --no-modify-path --profile minimal \
+        --default-toolchain stable \
+    && rm -f /tmp/rustup-init.sh \
+    && rustc --version && cargo --version
+
+# Verified at image build time rather than at the first compile: a missing or too old WebKitGTK
+# is the one failure that would otherwise surface minutes into a cargo build.
+RUN pkg-config --modversion webkit2gtk-4.1 gtk+-3.0
