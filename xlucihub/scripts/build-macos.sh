@@ -63,7 +63,9 @@ esac
 step() { printf '\033[36m==> %s\033[0m\n' "$1"; }
 
 # The version is read once from tauri.conf.json and the package name follows it, so they cannot drift.
-VERSION="$(node -e "console.log(require(process.argv[1]).version)" "$TAURI_CONF")"
+# Plain sed rather than node: a build machine may have the Rust and Xcode tool chain without ever
+# installing Node.js, and `version` appears exactly once in that file.
+VERSION="$(sed -n 's/^[[:space:]]*"version":[[:space:]]*"\([^"]*\)".*/\1/p' "$TAURI_CONF" | head -n 1)"
 if [[ -z "$VERSION" ]]; then
   echo "error: cannot read the version from $TAURI_CONF" >&2
   exit 1
@@ -84,7 +86,13 @@ if [[ "$NO_BUILD" -eq 0 ]]; then
   # Only the .app bundle: the .dmg is no longer wanted (it just wraps this .app in a disk
   # image, one more layer for nothing).
   if [[ -n "$TARGET_ARG" ]]; then
-    step "Building (tauri build --target $TARGET_ARG --bundles app)"
+    # A universal binary is two compiles, so both SDK targets have to be installed; rustup is
+    # the one that knows and it is a no-op when they already are.
+    if command -v rustup >/dev/null 2>&1; then
+      step "Installing the two targets a universal build needs"
+      rustup target add aarch64-apple-darwin x86_64-apple-darwin
+    fi
+    step "Building (tauri build --target $TARGET_ARG --bundles app, x86_64 + arm64)"
     npm run tauri build -- --target "$TARGET_ARG" --bundles app
   else
     step "Building (tauri build --bundles app)"
