@@ -958,7 +958,13 @@ body.is-dragging .device-card {
 }
 
 /* ---------- Footer ---------- */
+/* Pinned to the bottom of the window: the status line and Refresh stay reachable without
+   scrolling past the whole list. Sticky rather than fixed, so it still takes its own space at
+   the end of the page and never covers the last card once the list is scrolled all the way. */
 .footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 25;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -968,6 +974,7 @@ body.is-dragging .device-card {
   color: #94a3b8;
   border-top: 1px solid #e5e8f0;
   background: #ffffff;
+  box-shadow: 0 -1px 3px rgba(15, 23, 42, 0.04);
 }
 
 .footer-text {

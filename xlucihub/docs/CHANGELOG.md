@@ -2,6 +2,12 @@
 
 What each release changed, newest first.
 
+## 1.0.4
+
+Changes since 1.0.3.
+
+- **The status line stays at the bottom of the window.** How many devices are online and the **Refresh** button used to sit after the last card, so a long list had to be scrolled to the end to see them. The footer now sticks to the bottom edge and only the cards scroll. It is still part of the page rather than floating over it, so the last card is never hidden behind it.
+
 ## 1.0.3
 
 Changes since 1.0.2.

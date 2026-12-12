@@ -1,6 +1,6 @@
 [package]
 name = "tauri-app"
-version = "1.0.3"
+version = "1.0.4"
 description = "OpenWrt LuCI device manager for desktop and Android"
 authors = ["XHBL <newxhbl@hotmail.com>"]
 edition = "2024"
