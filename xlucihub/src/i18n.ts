@@ -75,6 +75,9 @@ const zh: Record<string, string> = {
   infoModel: "型号",
   infoRelease: "版本",
   infoUptime: "运行",
+  uptimeDays: "{days} 天 {hours} 小时",
+  uptimeHours: "{hours} 小时 {minutes} 分",
+  uptimeMinutes: "{minutes} 分钟",
   infoMemory: "内存",
 
   enable: "启用",
@@ -192,6 +195,9 @@ const en: Record<string, string> = {
   infoModel: "Model",
   infoRelease: "Release",
   infoUptime: "Uptime",
+  uptimeDays: "{days}d {hours}h",
+  uptimeHours: "{hours}h {minutes}m",
+  uptimeMinutes: "{minutes}m",
   infoMemory: "Memory",
 
   enable: "Enable",

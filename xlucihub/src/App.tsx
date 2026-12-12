@@ -589,7 +589,7 @@ function App() {
                       </div>
                       <div>
                         <dt>{t("infoUptime")}</dt>
-                        <dd>{formatUptime(status?.uptimeSecs)}</dd>
+                        <dd>{formatUptime(status?.uptimeSecs, t)}</dd>
                       </div>
                       <div>
                         <dt>{t("infoMemory")}</dt>

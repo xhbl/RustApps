@@ -2,9 +2,11 @@
 
 **All your OpenWrt routers in one place.**
 
+**[Download v1.0.5](../../../releases/xlucihub-v1.0.5)** — Windows, Android, Linux and macOS.
+
 XLuciHub keeps the addresses and logins of every OpenWrt device you own in a single list, and opens each device's LuCI web interface with one tap — signing you in automatically, so you never have to type that password again.
 
-![XLuciHub](assets/logo-1024.png)
+![XLuciHub showing a list of routers](assets/xlucihub_ui.jpg)
 
 ---
 

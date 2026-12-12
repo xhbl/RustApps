@@ -50,14 +50,24 @@ export interface DeviceStatus {
   detail?: string | null;
 }
 
-export function formatUptime(seconds?: number | null): string {
+type Translate = (key: string, params?: Record<string, string | number>) => string;
+
+/**
+ * Uptime in the reader's language.
+ *
+ * The units live in the translation rather than being appended here, because the
+ * shape differs: Chinese writes "3 天 4 小时" where English writes "3d 4h". The
+ * translator is passed in instead of imported so this file stays free of the
+ * interface dictionary.
+ */
+export function formatUptime(seconds: number | null | undefined, t: Translate): string {
   if (!seconds || seconds <= 0) return "—";
   const days = Math.floor(seconds / 86400);
   const hours = Math.floor((seconds % 86400) / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
-  if (days > 0) return `${days} 天 ${hours} 小时`;
-  if (hours > 0) return `${hours} 小时 ${minutes} 分`;
-  return `${minutes} 分钟`;
+  if (days > 0) return t("uptimeDays", { days, hours });
+  if (hours > 0) return t("uptimeHours", { hours, minutes });
+  return t("uptimeMinutes", { minutes });
 }
 
 export function formatMemory(used?: number | null, total?: number | null): string {
