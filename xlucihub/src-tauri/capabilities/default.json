@@ -20,6 +20,7 @@
     "allow-encode-device-list",
     "allow-decode-device-list",
     "allow-import-devices",
-    "allow-set-download-labels"
+    "allow-set-download-labels",
+    "allow-set-text-zoom"
   ]
 }

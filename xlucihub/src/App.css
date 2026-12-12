@@ -130,6 +130,30 @@ body {
   cursor: pointer;
 }
 
+.zoom-row dd {
+  width: 156px;
+}
+
+.zoom-control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.zoom-control input[type="range"] {
+  width: 108px;
+  margin: 0;
+  accent-color: #2563eb;
+  cursor: pointer;
+}
+
+.zoom-value {
+  min-width: 34px;
+  color: #1f2937;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Export / import sit side by side in the settings panel's narrow right-hand column */
 .settings-buttons {
   display: flex;

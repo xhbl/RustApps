@@ -82,6 +82,10 @@ class MainActivity : TauriActivity() {
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
 
+    // Android WebView inherits the system font size, which makes every page (our UI and LuCI)
+    // larger than a normal browser. Start at 100%; the in-app slider raises it explicitly via JNI.
+    webView.settings.textZoom = 100
+
     // Tauri's generated client assumes the chooser intent always has a MIME type. LuCI's file
     // inputs carry no `accept`, so that assumption threw before a picker appeared and uploads did
     // nothing. Keep the generated client for dialogs, permissions and console messages, but wrap

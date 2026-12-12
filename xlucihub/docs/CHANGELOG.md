@@ -2,6 +2,13 @@
 
 What each release changed, newest first.
 
+## 1.0.8
+
+Changes since 1.0.7.
+
+- **Display zoom is configurable again.** WebView text no longer follows the Android system font scale; it starts at 100% and a settings slider scales every web page from 100% to 150%. The value persists and applies to newly opened LuCI windows.
+- **Zoom follows the interface language.** The setting's label is translated in both English and Chinese, and the slider sits above the language selector.
+
 ## 1.0.7
 
 Changes since 1.0.6.

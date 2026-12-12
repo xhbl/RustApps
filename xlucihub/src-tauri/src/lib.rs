@@ -10,6 +10,8 @@ use std::sync::Mutex;
 use tauri::Manager;
 #[cfg(desktop)]
 use tauri::{WebviewUrl, WebviewWindowBuilder};
+#[cfg(target_os = "android")]
+use jni::objects::JValue;
 use url::Url;
 
 /// Configuration of one OpenWrt device
@@ -79,12 +81,73 @@ struct AppState {
     pending_login: Mutex<PendingLogin>,
     /// Toast text for LuCI downloads, pushed by the frontend whenever the language changes.
     download_labels: Mutex<DownloadLabels>,
+    /// Display zoom in percent. Android WebViews follow the system font scale by default,
+    /// so the app pins them to 100% and only moves this when the user asks for it.
+    text_zoom: Mutex<i32>,
 }
 
 /// Whether this is the desktop build (the UI uses it to show the multi-window switch).
 #[tauri::command]
 fn is_desktop_app() -> bool {
     cfg!(desktop)
+}
+
+/// The UI slider offers 100%-150%; keep the backend defensive too.
+fn clamp_text_zoom(zoom: i32) -> i32 {
+    zoom.clamp(100, 150)
+}
+
+/// Applies text zoom to one webview. On Android this is WebSettings.setTextZoom: Tauri's
+/// Webview::set_zoom is a no-op there, and WebView otherwise inherits the system font scale.
+/// On desktop the native webview zoom is used so the slider has the same visible effect.
+fn apply_text_zoom<R: tauri::Runtime>(webview: &tauri::Webview<R>, zoom: i32) {
+    let zoom = clamp_text_zoom(zoom);
+    #[cfg(mobile)]
+    {
+        let _ = webview.with_webview(move |platform| {
+            #[cfg(target_os = "android")]
+            platform.jni_handle().exec(move |env, _, webview| {
+                let settings = env
+                    .call_method(webview, "getSettings", "()Landroid/webkit/WebSettings;", &[])
+                    .and_then(|value| value.l());
+                if let Ok(settings) = settings {
+                    let _ = env.call_method(settings, "setTextZoom", "(I)V", &[JValue::Int(zoom)]);
+                }
+            });
+            #[cfg(not(target_os = "android"))]
+            let _ = platform;
+        });
+    }
+    #[cfg(desktop)]
+    {
+        let _ = webview.set_zoom(zoom as f64 / 100.0);
+    }
+}
+
+fn apply_saved_text_zoom(app: &tauri::AppHandle, state: &AppState) {
+    let zoom = state
+        .text_zoom
+        .lock()
+        .map(|value| *value)
+        .unwrap_or(100);
+    for window in app.webview_windows().values() {
+        apply_text_zoom(window.as_ref(), zoom);
+    }
+}
+
+/// Called once by the frontend after loading its saved settings, and again on slider changes.
+#[tauri::command]
+fn set_text_zoom(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    zoom: i32,
+) -> Result<(), String> {
+    let zoom = clamp_text_zoom(zoom);
+    if let Ok(mut saved) = state.text_zoom.lock() {
+        *saved = zoom;
+    }
+    apply_saved_text_zoom(&app, &state);
+    Ok(())
 }
 
 /// Where the device list is persisted: <app_data_dir>/devices.json
@@ -1262,8 +1325,16 @@ fn focus_or_create_main(app: &tauri::AppHandle) {
         .center()
         .build();
     if let Ok(window) = created {
+        apply_text_zoom(window.as_ref(), saved_zoom(app));
         let _ = window.set_focus();
     }
+}
+
+#[cfg(desktop)]
+fn saved_zoom(app: &tauri::AppHandle) -> i32 {
+    app.try_state::<AppState>()
+        .and_then(|state| state.text_zoom.lock().ok().map(|value| *value))
+        .unwrap_or(100)
 }
 
 /// Desktop: every device gets its own WebView window.
@@ -1340,7 +1411,10 @@ async fn open_device(
         true
     });
 
-    builder.build().map_err(|e| format!("打开 LuCI 窗口失败: {}", e))?;
+    let window = builder
+        .build()
+        .map_err(|e| format!("打开 LuCI 窗口失败: {}", e))?;
+    apply_text_zoom(window.as_ref(), saved_zoom(&app));
     Ok(())
 }
 
@@ -1448,6 +1522,7 @@ pub fn run() {
         .manage(AppState {
             pending_login: Mutex::new(PendingLogin::default()),
             download_labels: Mutex::new(DownloadLabels::default()),
+            text_zoom: Mutex::new(100),
         })
         .on_page_load(|webview, payload| {
             if payload.event() != tauri::webview::PageLoadEvent::Finished {
@@ -1521,7 +1596,8 @@ pub fn run() {
             decode_device_list,
             import_devices,
             save_download,
-            set_download_labels
+            set_download_labels,
+            set_text_zoom
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -1530,6 +1606,13 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn text_zoom_stays_within_the_slider_range() {
+        assert_eq!(clamp_text_zoom(50), 100);
+        assert_eq!(clamp_text_zoom(125), 125);
+        assert_eq!(clamp_text_zoom(200), 150);
+    }
 
     fn sample(id: &str) -> String {
         format!(

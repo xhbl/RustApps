@@ -1,6 +1,6 @@
 [package]
 name = "tauri-app"
-version = "1.0.7"
+version = "1.0.8"
 description = "OpenWrt LuCI device manager for desktop and Android"
 authors = ["XHBL <newxhbl@hotmail.com>"]
 edition = "2024"
@@ -30,6 +30,10 @@ futures = "0.3"
 aes-gcm = { version = "0.10", features = ["getrandom"] }
 sha2 = "0.10"
 base64 = "0.22"
+
+# Android WebView text zoom is set through JNI on the platform webview handle.
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

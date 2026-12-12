@@ -17,6 +17,7 @@ fn main() {
                 "import_devices",
                 "save_download",
                 "set_download_labels",
+                "set_text_zoom",
             ]),
         ),
     )

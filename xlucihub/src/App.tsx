@@ -57,6 +57,8 @@ function App() {
     setMultiWindow,
     language,
     setLanguage,
+    zoom,
+    setZoom,
   } = useSettings();
   const [devices, setDevices] = useState<Device[]>([]);
   const [statuses, setStatuses] = useState<Record<string, DeviceStatus>>({});
@@ -70,7 +72,7 @@ function App() {
   const [notice, setNotice] = useTimedMessage(6000);
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [version, setVersion] = useState("1.0.7");
+  const [version, setVersion] = useState("1.0.8");
   const [desktop, setDesktop] = useState(false);
   const settingsRef = useRef<HTMLDivElement>(null);
 
@@ -456,6 +458,23 @@ function App() {
                   <dd className="settings-buttons">
                     <button className="button secondary small" onClick={openExport}>{t("exportDevices")}</button>
                     <button className="button secondary small" onClick={openImport}>{t("importDevices")}</button>
+                  </dd>
+                </div>
+                <div className="settings-row zoom-row">
+                  <dt>{t("displayZoom")}</dt>
+                  <dd>
+                    <div className="zoom-control">
+                      <input
+                        type="range"
+                        min={100}
+                        max={150}
+                        step={5}
+                        value={zoom}
+                        onChange={(event) => setZoom(Number(event.target.value))}
+                        aria-label={t("displayZoom")}
+                      />
+                      <span className="zoom-value">{zoom}%</span>
+                    </div>
                   </dd>
                 </div>
                 <div className="settings-row">

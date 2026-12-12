@@ -44,3 +44,6 @@ export const setDownloadLabels = (labels: {
   saved: string;
   failed: string;
 }) => invoke<void>("set_download_labels", { labels });
+
+/** Display zoom in percent, applied to every app and LuCI webview */
+export const setZoom = (zoom: number) => invoke<void>("set_text_zoom", { zoom });

@@ -220,6 +220,14 @@ two things the WebView would otherwise get wrong:
   sheet with a spinner over the WebView, so the LuCI login form is never seen while
   the automatic sign-in is still working. The page-side script removes the sheet
   once the document settles, or as soon as the login is reported as failed.
+- **It fixes LuCI's file inputs and dialogs.** LuCI's upload inputs carry no
+  `accept` attribute; the generated Chrome client threw on an empty MIME type and
+  no picker appeared. The activity wraps that client with one that accepts any
+  file type, and shifts LuCI's modal overlay below the app toolbar so upload
+  dialogs are not clipped.
+- **It pins text zoom to 100%.** Android WebViews otherwise inherit the system
+  font size and render pages larger than Chrome. The display-zoom setting in the
+  app raises it explicitly through `setTextZoom`, from 100% to 150%.
 
 ## 8. Android signing: why the key is in the repository
 
@@ -335,3 +343,13 @@ Because the bytes cross the IPC boundary from an external origin, the
 `luci-download` capability enables remote IPC only for `save_download`; the app's
 own commands are never exposed to a router page. `build.rs` declares those commands
 so each capability has to grant them explicitly.
+
+## 13. Display zoom
+
+The settings panel has a 100%-150% slider. The value lives in
+`xlucihub.settings.v1` as `zoom` and defaults to 100, which pins the Android
+WebView to `WebSettings.setTextZoom(100)` instead of the system font scale. The
+frontend calls `set_text_zoom` at startup and on every change; the command stores
+the value and applies it to the main window and any device windows. On Android the
+platform WebView is reached through `with_webview` and JNI because Tauri's own
+`Webview::set_zoom` is a no-op there. Desktop builds use the native webview zoom.

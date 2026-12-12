@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { setDownloadLabels } from "./api";
+import { setDownloadLabels, setZoom as setNativeZoom } from "./api";
 import { resolveLang, translator, type Lang, type ResolvedLang, type Translator } from "./i18n";
 
 const STORAGE_KEY = "xlucihub.settings.v1";
@@ -9,6 +9,7 @@ interface StoredSettings {
   showUnconnected: boolean;
   multiWindow: boolean;
   language: Lang;
+  zoom: number;
 }
 
 const defaults: StoredSettings = {
@@ -16,7 +17,13 @@ const defaults: StoredSettings = {
   showUnconnected: true,
   multiWindow: true,
   language: "auto",
+  zoom: 100,
 };
+
+function safeZoom(value: unknown): number {
+  const zoom = typeof value === "number" && Number.isFinite(value) ? value : 100;
+  return Math.min(150, Math.max(100, Math.round(zoom)));
+}
 
 function loadSettings(): StoredSettings {
   try {
@@ -32,6 +39,7 @@ function loadSettings(): StoredSettings {
       showUnconnected: typeof parsed.showUnconnected === "boolean" ? parsed.showUnconnected : true,
       multiWindow: typeof parsed.multiWindow === "boolean" ? parsed.multiWindow : true,
       language,
+      zoom: safeZoom(parsed.zoom),
     };
   } catch {
     return defaults;
@@ -45,6 +53,7 @@ interface SettingsContextValue extends StoredSettings {
   setShowUnconnected: (value: boolean) => void;
   setMultiWindow: (value: boolean) => void;
   setLanguage: (value: Lang) => void;
+  setZoom: (value: number) => void;
 }
 
 const SettingsContext = createContext<SettingsContextValue | null>(null);
@@ -59,6 +68,13 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       // When storage is unavailable (private mode), settings still apply to this session
     }
   }, [settings]);
+
+  // Keep every webview in sync with the saved value, including the one that loaded these settings.
+  useEffect(() => {
+    setNativeZoom(settings.zoom).catch(() => {
+      // The command is absent in older builds; settings still persist locally.
+    });
+  }, [settings.zoom]);
 
   const lang = useMemo(() => resolveLang(settings.language), [settings.language]);
   const t = useMemo(() => translator(lang), [lang]);
@@ -83,6 +99,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       setShowUnconnected: (showUnconnected) => setSettings((prev) => ({ ...prev, showUnconnected })),
       setMultiWindow: (multiWindow) => setSettings((prev) => ({ ...prev, multiWindow })),
       setLanguage: (language) => setSettings((prev) => ({ ...prev, language })),
+      setZoom: (zoom) => setSettings((prev) => ({ ...prev, zoom: safeZoom(zoom) })),
     }),
     [settings, lang, t],
   );
