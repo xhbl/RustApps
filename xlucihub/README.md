@@ -120,6 +120,7 @@ Press the logo in the top-left corner of the toolbar.
 - **Show disabled** — when off, disabled devices are hidden from the list (the footer tells you how many are hidden).
 - **Show unconnected** — when off, devices that were checked and found offline are hidden. Devices still being checked stay visible.
 - **Multi-window** *(desktop only)* — on: each device opens in its own window. Off: the LuCI page opens inside the main window, like on the phone.
+- **Device data** — **Export** turns the list into one line of text you can copy; **Import** replaces the whole list with pasted text. Both take an optional passphrase: with one, the text is encrypted and cannot be read back without it.
 - **Language** — Auto (follow the system), Simplified Chinese, or English. The window title follows the same setting.
 
 Settings are remembered on the device.
@@ -141,7 +142,7 @@ The list is stored in a `devices.json` file in the app's data folder:
 
 **Passwords are stored in that file as plain text.** Keep it in mind if you share the machine or back the folder up. On Android the file lives in the app's private directory, which other apps cannot read.
 
-Uninstalling the app removes the file, and with it the device list.
+Uninstalling the app removes the file, and with it the device list. To carry the list to another machine, use **Export** and then **Import** there: the exported text holds the same addresses and passwords, so give it a passphrase unless it never leaves your hands.
 
 ---
 

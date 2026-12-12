@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { deleteDevice, isDesktopApp, listDevices, openDevice, probeDevices, rebootDevice, reorderDevices, saveDevice } from "./api";
+import { decodeDeviceList, deleteDevice, encodeDeviceList, importDevices, isDesktopApp, listDevices, openDevice, probeDevices, rebootDevice, reorderDevices, saveDevice } from "./api";
 import { DeviceForm } from "./components/DeviceForm";
 import { LogoIcon, PlusIcon, ChevronDownIcon } from "./components/Icons";
+import { Modal } from "./components/Modal";
+import { describeTransferError } from "./deviceTransfer";
 import type { Lang } from "./i18n";
 import { useSettings } from "./settings";
 import { useDeviceDrag } from "./useDeviceDrag";
@@ -65,12 +67,19 @@ function App() {
   const [notice, setNotice] = useTimedMessage(6000);
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [version, setVersion] = useState("1.0.1");
+  const [version, setVersion] = useState("1.0.2");
   const [desktop, setDesktop] = useState(false);
   const settingsRef = useRef<HTMLDivElement>(null);
 
+  // Export/import of the device list: one modal doing either job, plus the confirm step that
+  // import needs because it replaces everything. `password` seals the export, and unlocks an
+  // import that was sealed.
+  const [transfer, setTransfer] = useState<{ mode: "export" | "import"; text: string; password: string; error: string } | null>(null);
+  const [pendingImport, setPendingImport] = useState<Device[] | null>(null);
+  const transferRef = useRef<HTMLTextAreaElement>(null);
+
   useEffect(() => {
-    getVersion().then(setVersion).catch(() => setVersion("1.0.1"));
+    getVersion().then(setVersion).catch(() => setVersion("1.0.2"));
     isDesktopApp().then(setDesktop).catch(() => setDesktop(false));
   }, []);
 
@@ -225,6 +234,90 @@ function App() {
   const startAdd = () => setForm({ device: createEmptyDevice(), isEditing: false });
   const startEdit = (device: Device) => setForm({ device: { ...device }, isEditing: true });
 
+  // ---------- Export / import ----------
+  // The list is turned into text by the backend, which also seals it when a passphrase is set.
+  const exportTimer = useRef<number | null>(null);
+
+  const openExport = () => {
+    setSettingsOpen(false);
+    setTransfer({ mode: "export", text: "", password: "", error: "" });
+    void encodeDeviceList(JSON.stringify(devices), "")
+      .then((text) => {
+        setTransfer((current) => (current?.mode === "export" && current.password === "" ? { ...current, text } : current));
+      })
+      .catch((err) => setError(t("errorExport", { msg: describeTransferError(err, t) })));
+  };
+
+  // A passphrase change re-seals the list. Typing is debounced so a word does not cost a call
+  // per key; an empty field stays plain text.
+  const changeExportPassword = (password: string) => {
+    setTransfer((current) => (current ? { ...current, password } : current));
+    if (exportTimer.current !== null) window.clearTimeout(exportTimer.current);
+    exportTimer.current = window.setTimeout(() => {
+      void encodeDeviceList(JSON.stringify(devices), password)
+        .then((text) => {
+          setTransfer((current) => (current?.mode === "export" && current.password === password ? { ...current, text } : current));
+        })
+        .catch((err) => setError(t("errorExport", { msg: describeTransferError(err, t) })));
+    }, 350);
+  };
+
+  const openImport = () => {
+    setSettingsOpen(false);
+    setTransfer({ mode: "import", text: "", password: "", error: "" });
+  };
+
+  const copyExport = async () => {
+    const text = transfer?.text ?? "";
+    try {
+      await navigator.clipboard.writeText(text);
+      setNotice(t("copied"));
+    } catch {
+      // No clipboard permission (or no secure context): fall back to selecting the text so a
+      // manual copy is one keystroke away.
+      try {
+        transferRef.current?.select();
+        document.execCommand("copy");
+        setNotice(t("copied"));
+      } catch {
+        setError(t("copyFailed"));
+      }
+    }
+  };
+
+  const applyImport = async (list: Device[]) => {
+    try {
+      const result = await importDevices(list);
+      setDevices(result);
+      setStatuses({});
+      setPendingImport(null);
+      setTransfer(null);
+      setError("");
+      setNotice(t("noticeImported", { count: result.length }));
+    } catch (err) {
+      setPendingImport(null);
+      setError(t("errorImport", { msg: describeTransferError(err, t) }));
+    }
+  };
+
+  const submitImport = async () => {
+    if (!transfer) return;
+    let list: Device[];
+    try {
+      list = await decodeDeviceList(transfer.text, transfer.password);
+    } catch (err) {
+      setTransfer({ ...transfer, error: describeTransferError(err, t) });
+      return;
+    }
+    // Replacing an empty list needs no confirmation; replacing real devices does.
+    if (devices.length === 0) {
+      void applyImport(list);
+    } else {
+      setPendingImport(list);
+      setTransfer(null);
+    }
+  };
+
   // The two hide switches combine: disabled devices, and unconnected ones (probed and offline; still-checking devices stay).
   // A device hidden as unconnected comes back once it answers again, so cards keep following status updates.
   const visibleDevices = devices.filter((device) => {
@@ -329,6 +422,13 @@ function App() {
                     </dd>
                   </div>
                 )}
+                <div className="settings-row">
+                  <dt>{t("deviceData")}</dt>
+                  <dd className="settings-buttons">
+                    <button className="button secondary small" onClick={openExport}>{t("exportDevices")}</button>
+                    <button className="button secondary small" onClick={openImport}>{t("importDevices")}</button>
+                  </dd>
+                </div>
                 <div className="settings-row">
                   <dt>{t("language")}</dt>
                   <dd>
@@ -523,32 +623,82 @@ function App() {
         />
       )}
 
-      {pendingReboot && (
-        <div className="modal-backdrop" onClick={() => setPendingReboot(null)}>
-          <div className="modal confirm-modal" onClick={(e) => e.stopPropagation()}>
-            <h2>{t("rebootTitle")}</h2>
-            <p>{t("rebootDesc", { name: pendingReboot.name })}</p>
-            <div className="modal-footer">
-              <button className="button secondary" onClick={() => setPendingReboot(null)}>{t("cancel")}</button>
-              <button className="button danger" onClick={() => void handleReboot()} disabled={rebootingId !== null}>
-                {rebootingId ? t("rebooting") : t("rebootNow")}
-              </button>
-            </div>
+      {transfer && (
+        <Modal className="transfer-modal" onClose={() => setTransfer(null)}>
+          <h2>{t(transfer.mode === "export" ? "exportTitle" : "importTitle")}</h2>
+          <p>{t(transfer.mode === "export" ? "exportHint" : "importHint")}</p>
+          <input
+            className="transfer-password"
+            type="password"
+            value={transfer.password}
+            placeholder={t(transfer.mode === "export" ? "passphraseOptional" : "passphrase")}
+            autoComplete="off"
+            spellCheck={false}
+            onChange={(event) => {
+              if (transfer.mode === "export") changeExportPassword(event.target.value);
+              else setTransfer({ ...transfer, password: event.target.value, error: "" });
+            }}
+          />
+          <textarea
+            ref={transferRef}
+            className="transfer-text"
+            value={transfer.text}
+            readOnly={transfer.mode === "export"}
+            spellCheck={false}
+            placeholder={transfer.mode === "import" ? t("importPlaceholder") : undefined}
+            onChange={(event) => setTransfer({ ...transfer, text: event.target.value, error: "" })}
+            // Selecting on focus makes "copy by hand" the fallback the hint talks about
+            onFocus={(event) => {
+              if (transfer.mode === "export") event.currentTarget.select();
+            }}
+          />
+          {transfer.error && <p className="transfer-error">{transfer.error}</p>}
+          <div className="modal-footer">
+            <button className="button secondary" onClick={() => setTransfer(null)}>{t("close")}</button>
+            {transfer.mode === "export" ? (
+              <button className="button primary" disabled={!transfer.text} onClick={() => void copyExport()}>{t("copy")}</button>
+            ) : (
+              <button className="button primary" onClick={() => void submitImport()}>{t("importAction")}</button>
+            )}
           </div>
-        </div>
+        </Modal>
+      )}
+
+      {pendingImport && (
+        <Modal className="confirm-modal" onClose={() => setPendingImport(null)}>
+          <h2>{t("importConfirmTitle")}</h2>
+          <p>{t("importConfirmDesc", { current: devices.length, incoming: pendingImport.length })}</p>
+          <div className="modal-footer">
+            <button className="button secondary" onClick={() => setPendingImport(null)}>{t("cancel")}</button>
+            <button className="button danger" onClick={() => void applyImport(pendingImport)}>
+              {t("importAction")}
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {pendingReboot && (
+        <Modal className="confirm-modal" onClose={() => setPendingReboot(null)}>
+          <h2>{t("rebootTitle")}</h2>
+          <p>{t("rebootDesc", { name: pendingReboot.name })}</p>
+          <div className="modal-footer">
+            <button className="button secondary" onClick={() => setPendingReboot(null)}>{t("cancel")}</button>
+            <button className="button danger" onClick={() => void handleReboot()} disabled={rebootingId !== null}>
+              {rebootingId ? t("rebooting") : t("rebootNow")}
+            </button>
+          </div>
+        </Modal>
       )}
 
       {pendingDelete && (
-        <div className="modal-backdrop" onClick={() => setPendingDelete(null)}>
-          <div className="modal confirm-modal" onClick={(e) => e.stopPropagation()}>
-            <h2>{t("deleteTitle")}</h2>
-            <p>{t("deleteDesc", { name: pendingDelete.name })}</p>
-            <div className="modal-footer">
-              <button className="button secondary" onClick={() => setPendingDelete(null)}>{t("cancel")}</button>
-              <button className="button danger" onClick={() => void handleDelete()}>{t("delete")}</button>
-            </div>
+        <Modal className="confirm-modal" onClose={() => setPendingDelete(null)}>
+          <h2>{t("deleteTitle")}</h2>
+          <p>{t("deleteDesc", { name: pendingDelete.name })}</p>
+          <div className="modal-footer">
+            <button className="button secondary" onClick={() => setPendingDelete(null)}>{t("cancel")}</button>
+            <button className="button danger" onClick={() => void handleDelete()}>{t("delete")}</button>
           </div>
-        </div>
+        </Modal>
       )}
     </div>
   );

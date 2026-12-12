@@ -130,6 +130,18 @@ body {
   cursor: pointer;
 }
 
+/* Export / import sit side by side in the settings panel's narrow right-hand column */
+.settings-buttons {
+  display: flex;
+  gap: 6px;
+}
+
+.button.small {
+  padding: 5px 10px;
+  font-size: 0.8rem;
+  border-radius: 7px;
+}
+
 .logo-image {
   width: 100%;
   height: 100%;
@@ -869,6 +881,80 @@ body.is-dragging .device-card {
 .confirm-modal .modal-footer {
   padding: 0;
   border: none;
+}
+
+/* Export / import: a wide box holding one long line, plus the reserved area for its error */
+.transfer-modal {
+  width: min(640px, 100%);
+  padding: 24px;
+}
+
+.transfer-modal h2 {
+  margin: 0 0 10px;
+  font-size: 1.1rem;
+}
+
+.transfer-modal p {
+  margin: 0 0 14px;
+  color: #475569;
+  font-size: 0.86rem;
+  line-height: 1.55;
+}
+
+.transfer-modal .modal-footer {
+  padding: 0;
+  border: none;
+  margin-top: 16px;
+}
+
+/* Passphrase row: optional when exporting, needed only to read a sealed export back */
+.transfer-password {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0 0 10px;
+  padding: 9px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #fff;
+  color: #334155;
+  font-size: 0.86rem;
+}
+
+.transfer-password:focus {
+  outline: none;
+  border-color: #93c5fd;
+  box-shadow: 0 0 0 3px rgba(147, 197, 253, 0.35);
+}
+
+.transfer-text {
+  display: block;
+  width: 100%;
+  height: 190px;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #f8fafc;
+  color: #334155;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.78rem;
+  line-height: 1.45;
+  /* One very long base64 line: break it rather than scroll sideways */
+  word-break: break-all;
+  resize: vertical;
+}
+
+.transfer-text:focus {
+  outline: none;
+  border-color: #93c5fd;
+  box-shadow: 0 0 0 3px rgba(147, 197, 253, 0.35);
+}
+
+.transfer-error {
+  margin: 10px 0 0;
+  color: #b91c1c;
+  font-size: 0.84rem;
 }
 
 /* ---------- Footer ---------- */

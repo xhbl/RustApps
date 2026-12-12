@@ -1,4 +1,9 @@
+use aes_gcm::aead::{Aead, OsRng, rand_core::RngCore};
+use aes_gcm::{Aes256Gcm, KeyInit};
+use base64::engine::general_purpose as b64;
+use base64::Engine as _;
 use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -11,14 +16,22 @@ use url::Url;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Device {
+    /// Repaired on import when missing or reused; see parse_imported
+    #[serde(default)]
     pub id: String,
+    /// Falls back to the address on import
+    #[serde(default)]
     pub name: String,
+    /// Checked by name on import, so a record without one gets a message that says so
+    #[serde(default)]
     pub host: String,
     #[serde(default = "default_port")]
     pub port: u16,
     #[serde(default = "default_scheme")]
     pub scheme: String,
+    #[serde(default)]
     pub username: String,
+    #[serde(default)]
     pub password: String,
     /// "luci" = fill in the LuCI login form automatically; "none" = sign in manually
     #[serde(default = "default_auth_mode")]
@@ -101,6 +114,197 @@ fn write_devices(app: &tauri::AppHandle, devices: &[Device]) -> Result<(), Strin
 #[tauri::command]
 fn list_devices(app: tauri::AppHandle) -> Result<Vec<Device>, String> {
     read_devices(&app)
+}
+
+// ---------- Export / import ----------
+//
+// The list travels as one line of text: base64 over the JSON. When a passphrase is given, the
+// JSON is sealed with AES-256-GCM first, so the stored passwords are not readable to anyone who
+// happens to see the text. The key derivation is a short salted SHA-256 chain on purpose: it is
+// a speed bump for a copy that fell into the wrong hands, not a password vault.
+
+const LIST_PREFIX: &str = "xlucihub:devices:";
+/// Base64 over plain JSON, the form used when no passphrase is given.
+const PLAIN_TAG: &str = "v1:";
+/// Base64 over salt | nonce | AES-GCM ciphertext.
+const SEALED_TAG: &str = "v2:";
+const SALT_LEN: usize = 8;
+const NONCE_LEN: usize = 12;
+/// Rounds of the key derivation. Kept low so export stays instant even on a phone.
+const KDF_ROUNDS: usize = 10_000;
+
+// Reasons the UI turns into localized messages. Anything starting with NO_HOST_PREFIX carries
+// the position of the offending entry after the colon.
+const ERR_EMPTY: &str = "empty";
+const ERR_NEED_PASSWORD: &str = "need-password";
+const ERR_WRONG_PASSWORD: &str = "wrong-password";
+const ERR_BAD_FORMAT: &str = "bad-format";
+const ERR_NO_DEVICES: &str = "no-devices";
+const ERR_NO_HOST: &str = "no-host:";
+
+/// Turns the current list into the text shown in the export box.
+#[tauri::command]
+fn encode_device_list(json: String, password: String) -> Result<String, String> {
+    let body = if password.is_empty() {
+        format!("{}{}{}", LIST_PREFIX, PLAIN_TAG, b64_encode(json.as_bytes()))
+    } else {
+        format!(
+            "{}{}{}",
+            LIST_PREFIX,
+            SEALED_TAG,
+            b64_encode(&seal(&json, &password)?)
+        )
+    };
+    Ok(body)
+}
+
+/// Reads exported text back into a list, undoing the seal when the text carries one.
+///
+/// Accepts the prefixed text, a bare base64 blob whose prefix got cut off on the way, and a
+/// plain JSON array, so a hand-edited devices.json can be pasted as well.
+#[tauri::command]
+fn decode_device_list(text: String, password: String) -> Result<Vec<Device>, String> {
+    let text = text.trim();
+    if text.is_empty() {
+        return Err(ERR_EMPTY.to_string());
+    }
+
+    let json = match text.strip_prefix(LIST_PREFIX) {
+        Some(rest) if rest.starts_with(SEALED_TAG) => {
+            if password.is_empty() {
+                return Err(ERR_NEED_PASSWORD.to_string());
+            }
+            let blob = b64_decode(&rest[SEALED_TAG.len()..])?;
+            let plain = open(&blob, &password)?;
+            String::from_utf8(plain).map_err(|_| ERR_BAD_FORMAT.to_string())?
+        }
+        Some(rest) => {
+            let body = rest.strip_prefix(PLAIN_TAG).unwrap_or(rest);
+            String::from_utf8(b64_decode(body)?).map_err(|_| ERR_BAD_FORMAT.to_string())?
+        }
+        None if text.starts_with('[') => text.to_string(),
+        None => String::from_utf8(b64_decode(text)?).map_err(|_| ERR_BAD_FORMAT.to_string())?,
+    };
+
+    parse_imported(&json)
+}
+
+/// Replaces the whole stored list with the one just decoded and returns what was saved.
+///
+/// Import is the counterpart of export, so it replaces rather than merges; the UI asks for
+/// confirmation first, because that decision has already been made by the time we get here.
+#[tauri::command]
+fn import_devices(app: tauri::AppHandle, devices: Vec<Device>) -> Result<Vec<Device>, String> {
+    if devices.is_empty() {
+        return Err(ERR_NO_DEVICES.to_string());
+    }
+    write_devices(&app, &devices)?;
+    Ok(devices)
+}
+
+fn seal(json: &str, password: &str) -> Result<Vec<u8>, String> {
+    let mut salt = [0u8; SALT_LEN];
+    OsRng.fill_bytes(&mut salt);
+    let key = derive_key(password, &salt);
+    let cipher = Aes256Gcm::new_from_slice(&key).map_err(|_| ERR_BAD_FORMAT.to_string())?;
+
+    let mut nonce = [0u8; NONCE_LEN];
+    OsRng.fill_bytes(&mut nonce);
+    let sealed = cipher
+        .encrypt(aes_gcm::Nonce::from_slice(&nonce), json.as_bytes())
+        .map_err(|_| ERR_BAD_FORMAT.to_string())?;
+
+    let mut blob = Vec::with_capacity(SALT_LEN + NONCE_LEN + sealed.len());
+    blob.extend_from_slice(&salt);
+    blob.extend_from_slice(&nonce);
+    blob.extend_from_slice(&sealed);
+    Ok(blob)
+}
+
+fn open(blob: &[u8], password: &str) -> Result<Vec<u8>, String> {
+    // Anything shorter than the header cannot be one of ours, and slicing below would panic.
+    if blob.len() <= SALT_LEN + NONCE_LEN {
+        return Err(ERR_BAD_FORMAT.to_string());
+    }
+    let (salt, rest) = blob.split_at(SALT_LEN);
+    let (nonce, body) = rest.split_at(NONCE_LEN);
+    let key = derive_key(password, salt);
+    let cipher = Aes256Gcm::new_from_slice(&key).map_err(|_| ERR_BAD_FORMAT.to_string())?;
+    cipher
+        .decrypt(aes_gcm::Nonce::from_slice(nonce), body)
+        .map_err(|_| ERR_WRONG_PASSWORD.to_string())
+}
+
+fn derive_key(password: &str, salt: &[u8]) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(salt);
+    hasher.update(password.as_bytes());
+    let mut digest: [u8; 32] = hasher.finalize().into();
+    for _ in 1..KDF_ROUNDS {
+        digest = Sha256::digest(digest).into();
+    }
+    digest
+}
+
+fn b64_encode(bytes: &[u8]) -> String {
+    b64::STANDARD.encode(bytes)
+}
+
+fn b64_decode(text: &str) -> Result<Vec<u8>, String> {
+    // Pasted text picks up spaces and line breaks; drop them before decoding.
+    let cleaned: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    b64::STANDARD
+        .decode(cleaned)
+        .map_err(|_| ERR_BAD_FORMAT.to_string())
+}
+
+fn parse_imported(json: &str) -> Result<Vec<Device>, String> {
+    let mut devices: Vec<Device> =
+        serde_json::from_str(json).map_err(|_| ERR_BAD_FORMAT.to_string())?;
+    if devices.is_empty() {
+        return Err(ERR_NO_DEVICES.to_string());
+    }
+
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let stamp = unique_stamp();
+    for (index, device) in devices.iter_mut().enumerate() {
+        device.host = device.host.trim().to_string();
+        device.name = device.name.trim().to_string();
+        if device.host.is_empty() {
+            return Err(format!("{}{}", ERR_NO_HOST, index + 1));
+        }
+        // The name is what the card and the LuCI window title show; the address is the only
+        // sensible fallback when the export carried none.
+        if device.name.is_empty() {
+            device.name = device.host.clone();
+        }
+        if device.scheme != "https" {
+            device.scheme = "http".to_string();
+        }
+        if device.auth_mode != "none" {
+            device.auth_mode = "luci".to_string();
+        }
+        if device.port == 0 {
+            device.port = if device.scheme == "https" { 443 } else { 80 };
+        }
+        let id = device.id.trim().to_string();
+        if id.is_empty() || !seen.insert(id.clone()) {
+            let fresh = format!("imported-{}-{}", stamp, index);
+            device.id = fresh.clone();
+            seen.insert(fresh);
+        } else {
+            device.id = id;
+        }
+    }
+    Ok(devices)
+}
+
+/// Nanoseconds since the epoch, used only to keep repaired ids unique within one import.
+fn unique_stamp() -> u128 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0)
 }
 
 // ---------- Device status and system info ----------
@@ -1004,8 +1208,121 @@ pub fn run() {
             reboot_device,
             probe_devices,
             open_device,
-            is_desktop_app
+            is_desktop_app,
+            encode_device_list,
+            decode_device_list,
+            import_devices
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample(id: &str) -> String {
+        format!(
+            r#"{{"id":"{}","name":"RTG","host":"192.168.1.1","port":80,"scheme":"http",
+                "username":"root","password":"secret","authMode":"luci","enabled":true}}"#,
+            id
+        )
+    }
+
+    #[test]
+    fn round_trips_without_a_passphrase() {
+        let json = format!("[{}]", sample("a"));
+        let text = encode_device_list(json, String::new()).expect("should encode");
+        assert!(text.starts_with(&format!("{}{}", LIST_PREFIX, PLAIN_TAG)));
+
+        let devices = decode_device_list(text, String::new()).expect("should decode");
+        assert_eq!(devices.len(), 1);
+        assert_eq!(devices[0].id, "a");
+        assert_eq!(devices[0].password, "secret", "export must keep the password");
+    }
+
+    #[test]
+    fn round_trips_with_a_passphrase_and_hides_the_contents() {
+        let json = format!("[{}]", sample("a"));
+        let text = encode_device_list(json, "hunter2".to_string()).expect("should encode");
+        assert!(text.starts_with(&format!("{}{}", LIST_PREFIX, SEALED_TAG)));
+        assert!(
+            !text.contains("secret") && !text.contains("192.168.1.1"),
+            "a sealed export must not carry the password or the address in the clear"
+        );
+
+        let devices = decode_device_list(text.clone(), "hunter2".to_string()).expect("should decode");
+        assert_eq!(devices[0].password, "secret");
+
+        assert_eq!(
+            decode_device_list(text.clone(), "wrong".to_string()).unwrap_err(),
+            ERR_WRONG_PASSWORD
+        );
+        assert_eq!(
+            decode_device_list(text, String::new()).unwrap_err(),
+            ERR_NEED_PASSWORD,
+            "a sealed export cannot be read without the passphrase"
+        );
+    }
+
+    #[test]
+    fn seals_the_same_list_differently_each_time() {
+        let json = format!("[{}]", sample("a"));
+        let first = encode_device_list(json.clone(), "pw".to_string()).expect("should encode");
+        let second = encode_device_list(json, "pw".to_string()).expect("should encode");
+        assert_ne!(first, second, "salt and nonce are random, so the text must differ");
+    }
+
+    #[test]
+    fn accepts_plain_json_and_a_bare_base64_blob() {
+        let json = format!("[{}]", sample("a"));
+        let devices = decode_device_list(json.clone(), String::new()).expect("plain json should work");
+        assert_eq!(devices.len(), 1);
+
+        let bare = b64_encode(json.as_bytes());
+        let devices = decode_device_list(bare, String::new()).expect("bare base64 should work");
+        assert_eq!(devices.len(), 1);
+    }
+
+    #[test]
+    fn ignores_whitespace_from_a_paste() {
+        let json = format!("[{}]", sample("a"));
+        let text = encode_device_list(json, String::new()).expect("should encode");
+        let wrapped = format!("{}\n  {}", text, "");
+        assert!(decode_device_list(wrapped, String::new()).is_ok());
+    }
+
+    #[test]
+    fn fills_defaults_for_fields_an_old_export_lacks() {
+        let json = r#"[{"id":"a","host":"10.0.0.1","username":"root","password":"p"}]"#;
+        let devices = parse_imported(json).expect("should parse");
+        let device = &devices[0];
+        assert_eq!(device.port, 80);
+        assert_eq!(device.scheme, "http");
+        assert_eq!(device.auth_mode, "luci");
+        assert!(device.enabled, "records without the field count as enabled");
+        assert_eq!(device.name, "10.0.0.1", "name falls back to the address");
+    }
+
+    #[test]
+    fn repairs_duplicate_and_missing_ids() {
+        let json = format!("[{0},{0}]", sample("dup"));
+        let devices = parse_imported(&json).expect("should parse");
+        assert_eq!(devices[0].id, "dup");
+        assert_ne!(devices[1].id, "dup", "a reused id has to be replaced");
+        assert!(devices[1].id.starts_with("imported-"));
+    }
+
+    #[test]
+    fn reports_bad_input_with_the_reasons_the_ui_translates() {
+        assert_eq!(decode_device_list("  ".to_string(), String::new()).unwrap_err(), ERR_EMPTY);
+        assert_eq!(decode_device_list("not text".to_string(), String::new()).unwrap_err(), ERR_BAD_FORMAT);
+        assert_eq!(decode_device_list("[]".to_string(), String::new()).unwrap_err(), ERR_NO_DEVICES);
+
+        let json = r#"[{"id":"a","name":"x","host":"  ","username":"","password":""}]"#;
+        assert_eq!(
+            decode_device_list(json.to_string(), String::new()).unwrap_err(),
+            format!("{}1", ERR_NO_HOST)
+        );
+    }
 }

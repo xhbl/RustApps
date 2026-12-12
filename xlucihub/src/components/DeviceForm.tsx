@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { Device } from "../types";
 import { useSettings } from "../settings";
 
@@ -13,6 +13,8 @@ export function DeviceForm({ initial, isEditing, onSave, onCancel }: Props) {
   const { t } = useSettings();
   const [draft, setDraft] = useState<Device>({ ...initial });
   const [showPassword, setShowPassword] = useState(false);
+  // Only a press that starts and ends on the backdrop closes the form; see components/Modal.tsx.
+  const pressedBackdrop = useRef(false);
 
   const update = <K extends keyof Device>(key: K, value: Device[K]) => {
     setDraft((prev) => ({ ...prev, [key]: value }));
@@ -32,13 +34,23 @@ export function DeviceForm({ initial, isEditing, onSave, onCancel }: Props) {
   };
 
   return (
-    <div className="modal-backdrop" onClick={onCancel}>
+    <div
+      className="modal-backdrop"
+      onPointerDown={(event) => {
+        pressedBackdrop.current = event.button === 0 && event.target === event.currentTarget;
+      }}
+      onPointerUp={(event) => {
+        if (pressedBackdrop.current && event.button === 0 && event.target === event.currentTarget) {
+          onCancel();
+        }
+        pressedBackdrop.current = false;
+      }}
+    >
       <div
         className="modal"
         role="dialog"
         aria-modal="true"
         aria-label={t(isEditing ? "editDevice" : "addDevice")}
-        onClick={(event) => event.stopPropagation()}
       >
         <form onSubmit={handleSubmit}>
           <div className="modal-header">

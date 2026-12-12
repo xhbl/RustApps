@@ -25,3 +25,15 @@ export const rebootDevice = (device: Device) =>
 
 /** Probes every device for status and system info in parallel */
 export const probeDevices = () => invoke<DeviceStatus[]>("probe_devices");
+
+/** Turns the list into the one-line text the export box shows; sealed when a passphrase is given */
+export const encodeDeviceList = (json: string, password: string) =>
+  invoke<string>("encode_device_list", { json, password });
+
+/** Reads exported text back into devices, undoing the seal when it carries one */
+export const decodeDeviceList = (text: string, password: string) =>
+  invoke<Device[]>("decode_device_list", { text, password });
+
+/** Replaces the whole stored list with the decoded one, and returns what was saved */
+export const importDevices = (devices: Device[]) =>
+  invoke<Device[]>("import_devices", { devices });
