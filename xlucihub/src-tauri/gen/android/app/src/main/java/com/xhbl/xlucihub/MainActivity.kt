@@ -1,7 +1,9 @@
 package com.xhbl.xlucihub
 
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.webkit.WebView
@@ -12,9 +14,12 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebViewCompat
 
 class MainActivity : TauriActivity() {
+  private var askedLocalNetwork = false
+
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
+
 
     // Opaque white behind the system bars: the page never shows through them
     window.setBackgroundDrawable(ColorDrawable(Color.WHITE))
@@ -58,6 +63,17 @@ class MainActivity : TauriActivity() {
     }
   }
 
+  override fun onResume() {
+    super.onResume()
+    // Asked here rather than in onCreate: a request made before the window is up is dropped by the
+    // platform without showing anything, which leaves the app on timeouts with no way to answer.
+    // Once per run is enough; a refusal is the user's choice and is not repeated.
+    if (!askedLocalNetwork) {
+      askedLocalNetwork = true
+      requestLocalNetworkAccess()
+    }
+  }
+
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
 
@@ -75,9 +91,38 @@ class MainActivity : TauriActivity() {
     }
   }
 
+  /**
+   * Asks for local network access where the platform gates it (Android 16 and later).
+   *
+   * The permission is dangerous, so declaring it in the manifest only makes the request possible:
+   * without the answer every socket to a 192.168.x.x address is dropped and each card reports a
+   * timeout while the phone is plainly on the same subnet. A platform that does not know the
+   * permission simply returns "granted" here and nothing is shown.
+   */
+  private fun requestLocalNetworkAccess() {
+    // 36 = Android 16, the release that started gating the local network
+    if (Build.VERSION.SDK_INT < 36) return
+    val granted = try {
+      checkSelfPermission(LOCAL_NETWORK_PERMISSION) == PackageManager.PERMISSION_GRANTED
+    } catch (e: Exception) {
+      true
+    }
+    if (granted) return
+    try {
+      requestPermissions(arrayOf(LOCAL_NETWORK_PERMISSION), LOCAL_NETWORK_REQUEST)
+    } catch (e: Exception) {
+      // No such permission on this build: nothing to ask for
+    }
+  }
+
   private fun systemDimenPx(name: String): Int {
     val id = resources.getIdentifier(name, "dimen", "android")
     return if (id > 0) resources.getDimensionPixelSize(id) else 0
+  }
+
+  private companion object {
+    const val LOCAL_NETWORK_PERMISSION = "android.permission.ACCESS_LOCAL_NETWORK"
+    const val LOCAL_NETWORK_REQUEST = 4711
   }
 
   /**

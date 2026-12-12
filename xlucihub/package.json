@@ -1,7 +1,7 @@
 {
   "name": "xlucihub",
   "private": true,
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "OpenWrt LuCI Hub",
   "type": "module",
   "scripts": {

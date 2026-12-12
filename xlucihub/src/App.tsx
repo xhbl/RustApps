@@ -67,7 +67,7 @@ function App() {
   const [notice, setNotice] = useTimedMessage(6000);
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [version, setVersion] = useState("1.0.2");
+  const [version, setVersion] = useState("1.0.3");
   const [desktop, setDesktop] = useState(false);
   const settingsRef = useRef<HTMLDivElement>(null);
 
@@ -79,7 +79,7 @@ function App() {
   const transferRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    getVersion().then(setVersion).catch(() => setVersion("1.0.2"));
+    getVersion().then(setVersion).catch(() => setVersion("1.0.3"));
     isDesktopApp().then(setDesktop).catch(() => setDesktop(false));
   }, []);
 

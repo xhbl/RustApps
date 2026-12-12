@@ -2,6 +2,12 @@
 
 What each release changed, newest first.
 
+## 1.0.3
+
+Changes since 1.0.2.
+
+- **Fixed:** on Android 16 and later every device reported "Connection timed out" while the phone was plainly on the same network. Those releases keep an app off the local network until the user allows it, through the runtime permission `ACCESS_LOCAL_NETWORK`, and the app never asked for it — so every socket to a `192.168.x.x` address was dropped. The permission is now declared and asked for on first launch, before the first status check. Phones on older Android are unaffected and see no prompt.
+
 ## 1.0.2
 
 Changes since 1.0.1.

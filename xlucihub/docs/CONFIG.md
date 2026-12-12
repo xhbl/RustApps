@@ -205,6 +205,11 @@ place; see §8.
 `src-tauri/gen/android/app/src/main/java/com/xhbl/xlucihub/MainActivity.kt` does
 two things the WebView would otherwise get wrong:
 
+- **It asks for the local network.** Android 16 and later drop an app's connections to private
+  addresses until the user allows it, through the runtime permission `ACCESS_LOCAL_NETWORK`. The
+  manifest declares it and `onResume` asks for it once per run — not `onCreate`, where the request
+  is dropped before the window is up and the prompt never appears. A refusal is not repeated, and
+  the app is then left with nothing but timeouts, because every router it knows is on `192.168.x.x`.
 - **It keeps the page out of the notch and off the navigation bar.** The root view
   is padded by the left / right / bottom `WindowInsets`, so landscape on a phone
   with a cut-out on one side shows the whole card grid. Some OPPO builds report
