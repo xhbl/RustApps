@@ -108,7 +108,7 @@ Long-press a card until it lifts, then drag it to a new position and release. Th
 
 ### Refreshing status
 
-The footer shows how many devices are online. Press **Refresh** there to re-check every enabled device at once; otherwise status is checked when the app starts.
+The footer shows how many devices are online. Press **Refresh** there to re-check every enabled device at once; otherwise status is re-checked by itself once a minute while the window is open, and straight away when you come back to the app. Disabled devices are never contacted.
 
 ---
 

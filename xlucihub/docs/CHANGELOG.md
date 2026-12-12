@@ -2,6 +2,13 @@
 
 What each release changed, newest first.
 
+## 1.0.5
+
+Changes since 1.0.4.
+
+- **Status keeps itself up to date.** The cards were only checked when the app started, when the list changed, or when **Refresh** was pressed, so a router that dropped off the network stayed green until someone looked. Every enabled device is now re-checked once a minute, and again as soon as you come back to the app. Disabled devices are still never contacted.
+- The timer only runs while the window is visible — a phone in a pocket has nobody reading the result — and only one check runs at a time, so a slow device cannot pile up behind the next tick. A timed check is silent: the footer button does not flash "checking" every minute.
+
 ## 1.0.4
 
 Changes since 1.0.3.

@@ -19,6 +19,9 @@ import {
 } from "./types";
 import "./App.css";
 
+/** How often every enabled device is re-checked while the window is visible */
+const STATUS_INTERVAL_MS = 60_000;
+
 interface FormState {
   device: Device;
   isEditing: boolean;
@@ -67,7 +70,7 @@ function App() {
   const [notice, setNotice] = useTimedMessage(6000);
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [version, setVersion] = useState("1.0.4");
+  const [version, setVersion] = useState("1.0.5");
   const [desktop, setDesktop] = useState(false);
   const settingsRef = useRef<HTMLDivElement>(null);
 
@@ -79,7 +82,7 @@ function App() {
   const transferRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    getVersion().then(setVersion).catch(() => setVersion("1.0.4"));
+    getVersion().then(setVersion).catch(() => setVersion("1.0.5"));
     isDesktopApp().then(setDesktop).catch(() => setDesktop(false));
   }, []);
 
@@ -140,8 +143,14 @@ function App() {
   }, [setError, t]);
 
   // Probe status and system info. A failure leaves the list intact, just without status.
-  const probe = useCallback(async () => {
-    setProbing(true);
+  // Disabled devices are filtered out on the Rust side, so they are never contacted.
+  // `silent` is the timer's probe: it must not turn the footer button into "checking".
+  const probingRef = useRef(false);
+  const probe = useCallback(async (silent = false) => {
+    // A slow device can still be answering when the next tick fires; one probe at a time.
+    if (probingRef.current) return;
+    probingRef.current = true;
+    if (!silent) setProbing(true);
     try {
       const list = await probeDevices();
       const map: Record<string, DeviceStatus> = {};
@@ -150,7 +159,8 @@ function App() {
     } catch {
       setStatuses({});
     } finally {
-      setProbing(false);
+      probingRef.current = false;
+      if (!silent) setProbing(false);
     }
   }, []);
 
@@ -161,6 +171,25 @@ function App() {
   useEffect(() => {
     if (devices.length > 0) void probe();
   }, [devices, probe]);
+
+  // Status is re-checked on a timer, so a router that drops off the network shows up without
+  // pressing Refresh. Only while the window is visible: a phone in a pocket has nobody to read the
+  // result, and probing would just drain its battery. Coming back to the app probes at once rather
+  // than waiting for the next tick.
+  useEffect(() => {
+    if (devices.length === 0) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void probe(true);
+    }, STATUS_INTERVAL_MS);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void probe(true);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [devices.length, probe]);
 
   const handleSave = async (device: Device) => {
     try {
