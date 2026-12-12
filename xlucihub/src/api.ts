@@ -37,3 +37,10 @@ export const decodeDeviceList = (text: string, password: string) =>
 /** Replaces the whole stored list with the decoded one, and returns what was saved */
 export const importDevices = (devices: Device[]) =>
   invoke<Device[]>("import_devices", { devices });
+
+/** Keeps LuCI download toasts in the current interface language */
+export const setDownloadLabels = (labels: {
+  working: string;
+  saved: string;
+  failed: string;
+}) => invoke<void>("set_download_labels", { labels });

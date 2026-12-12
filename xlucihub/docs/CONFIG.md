@@ -317,3 +317,21 @@ pressed, and it differs by mode on purpose.
   `system.board` and `system.info`. An `https` device skips the second half: no TLS
   backend is compiled in, which is why the card shows a status dot but no model or
   uptime for it.
+
+## 12. Downloads from a LuCI page
+
+"Download backup" and "Save mtdblock" create a temporary form and call
+`form.submit()`, which fires no submit event. Android WebViews drop the resulting
+attachment and the desktop gives no visible confirmation. The injected
+`download_script` therefore patches `HTMLFormElement.prototype.submit`, listens for
+normal submits in the capture phase, and catches links marked `download` or aimed
+at `cgi-backup` / `cgi-download`. It fetches the same request itself, shows a
+spinner, and passes the bytes to `save_download`, which writes them to the user's
+download folder using a safe file name and a non-overwriting path. The toast text
+comes from the interface language: `set_download_labels` is called by the settings
+provider at startup and whenever the language changes.
+
+Because the bytes cross the IPC boundary from an external origin, the
+`luci-download` capability enables remote IPC only for `save_download`; the app's
+own commands are never exposed to a router page. `build.rs` declares those commands
+so each capability has to grant them explicitly.

@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { setDownloadLabels } from "./api";
 import { resolveLang, translator, type Lang, type ResolvedLang, type Translator } from "./i18n";
 
 const STORAGE_KEY = "xlucihub.settings.v1";
@@ -61,6 +62,17 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
 
   const lang = useMemo(() => resolveLang(settings.language), [settings.language]);
   const t = useMemo(() => translator(lang), [lang]);
+
+  // LuCI pages render their own toast, so the text has to live in the backend before a device opens.
+  useEffect(() => {
+    setDownloadLabels({
+      working: t("downloadWorking"),
+      saved: t("downloadSaved"),
+      failed: t("downloadFailed"),
+    }).catch(() => {
+      // Keep the built-in fallback labels if the command is unavailable.
+    });
+  }, [t]);
 
   const value = useMemo<SettingsContextValue>(
     () => ({

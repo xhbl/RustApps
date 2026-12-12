@@ -70,7 +70,7 @@ function App() {
   const [notice, setNotice] = useTimedMessage(6000);
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [version, setVersion] = useState("1.0.5");
+  const [version, setVersion] = useState("1.0.6");
   const [desktop, setDesktop] = useState(false);
   const settingsRef = useRef<HTMLDivElement>(null);
 

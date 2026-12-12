@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "luci-download",
+  "description": "Let a LuCI page hand downloaded bytes to the app; no other command is exposed",
+  "windows": ["main", "luci-*"],
+  "local": false,
+  "remote": {
+    "urls": ["http://*/*", "https://*/*", "http://*:*/*", "https://*:*/*"]
+  },
+  "permissions": ["allow-save-download"]
+}

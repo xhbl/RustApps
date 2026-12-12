@@ -2,6 +2,14 @@
 
 What each release changed, newest first.
 
+## 1.0.6
+
+Changes since 1.0.5.
+
+- **LuCI downloads now give visible feedback.** "Download backup" and "Save mtdblock" submit a temporary form directly, so the webview gave no confirmation and Android dropped the file. The page now fetches the same request, hands the bytes to the app, and shows a spinner followed by the saved path or the reason it failed. Files land in the download folder with a safe name and never overwrite an earlier copy.
+- **Download messages follow the interface language.** Changing the language updates the toast text before the next LuCI page opens.
+- **Router pages get one capability only.** Remote IPC is enabled solely for saving a download; device management commands stay local to the app, and build.rs now requires each capability to grant commands explicitly.
+
 ## 1.0.5
 
 Changes since 1.0.4.

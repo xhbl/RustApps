@@ -67,13 +67,18 @@ struct PendingLogin {
     script: String,
     /// Toolbar script for desktop single-window mode. A LuCI login reloads the page and
     /// internal navigation also loads a full document, so it is re-injected after every load
-/// (the script itself dedupes on __xlh_nav) and must not be cleared with the one-shot script.
+    /// (the script itself dedupes on __xlh_nav) and must not be cleared with the one-shot script.
     #[cfg(desktop)]
     toolbar: String,
+    /// Download interceptor. Same reasoning as the toolbar: every LuCI page load is a new document
+    /// with a fresh window, so the script is re-injected each time and kept out of the one-shot field.
+    download: String,
 }
 
 struct AppState {
     pending_login: Mutex<PendingLogin>,
+    /// Toast text for LuCI downloads, pushed by the frontend whenever the language changes.
+    download_labels: Mutex<DownloadLabels>,
 }
 
 /// Whether this is the desktop build (the UI uses it to show the multi-window switch).
@@ -305,6 +310,97 @@ fn unique_stamp() -> u128 {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0)
+}
+
+// ---------- Downloads from a LuCI page ----------
+
+/// Refuse anything a configuration backup has no business being: a whole flash dump is a few
+/// megabytes, and the bytes travel through the IPC as base64.
+const MAX_DOWNLOAD_BYTES: usize = 48 * 1024 * 1024;
+
+/// Writes a file a LuCI page downloaded into the download folder and returns the full path.
+///
+/// LuCI's "Download backup" (and "Save mtdblock") build a form and call `form.submit()`, which a
+/// webview treats as a navigation to an attachment. Android drops those outright without a
+/// download listener, and the desktop leaves the file wherever the webview decides, with nothing on
+/// screen either way. The page fetches the same bytes itself and hands them here, so both platforms
+/// end up with a file on disk and a message saying where it went.
+#[tauri::command]
+fn save_download(app: tauri::AppHandle, name: String, data: String) -> Result<String, String> {
+    // Base64 is 4/3 of the payload; check before decoding so a bad caller cannot allocate freely.
+    if data.len() > MAX_DOWNLOAD_BYTES / 3 * 4 + 8 {
+        return Err("too-large".to_string());
+    }
+    let bytes = b64_decode(&data).map_err(|_| "bad-payload".to_string())?;
+    let dir = download_dir(&app)?;
+    let path = unique_path(&dir, &sanitize_file_name(&name));
+    fs::write(&path, &bytes).map_err(|e| format!("write-failed: {}", e))?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+/// Where downloads land: the user's download folder, or `<app_data_dir>/downloads` when the
+/// platform has none. Android resolves it to the app's external files dir, which needs no
+/// permission and is reachable over USB.
+fn download_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    if let Ok(dir) = app.path().download_dir() {
+        if fs::create_dir_all(&dir).is_ok() {
+            return Ok(dir);
+        }
+    }
+    let fallback = app
+        .path()
+        .app_data_dir()
+        .map_err(|e| format!("no-dir: {}", e))?
+        .join("downloads");
+    fs::create_dir_all(&fallback).map_err(|e| format!("no-dir: {}", e))?;
+    Ok(fallback)
+}
+
+/// Keeps the name a server suggested but makes it a plain file name: no directory separators, no
+/// characters Windows rejects, no leading or trailing dots and spaces, and a bounded length.
+fn sanitize_file_name(name: &str) -> String {
+    let cleaned: String = name
+        .chars()
+        .map(|c| match c {
+            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' => '_',
+            c if c.is_control() => '_',
+            c => c,
+        })
+        .collect();
+    let cleaned = cleaned.trim().trim_matches('.').trim();
+    if cleaned.is_empty() {
+        return "download".to_string();
+    }
+    // Long enough for any real name, short enough for every filesystem.
+    if cleaned.chars().count() <= 120 {
+        return cleaned.to_string();
+    }
+    let truncated: String = cleaned.chars().take(120).collect();
+    truncated.trim_end_matches(['.', ' ']).to_string()
+}
+
+/// `name.ext`, then `name (1).ext`, `name (2).ext` … so a second backup never overwrites the first.
+fn unique_path(dir: &std::path::Path, name: &str) -> PathBuf {
+    let candidate = dir.join(name);
+    if !candidate.exists() {
+        return candidate;
+    }
+    let path = std::path::Path::new(name);
+    let stem = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "download".to_string());
+    let ext = path
+        .extension()
+        .map(|e| format!(".{}", e.to_string_lossy()))
+        .unwrap_or_default();
+    for index in 1..1000 {
+        let next = dir.join(format!("{} ({}){}", stem, index, ext));
+        if !next.exists() {
+            return next;
+        }
+    }
+    dir.join(format!("{}-{}{}", stem, unique_stamp(), ext))
 }
 
 // ---------- Device status and system info ----------
@@ -936,6 +1032,199 @@ setTimeout(function () {\
         .replace("__HOME_ACTION__", home_action)
 }
 
+/// The three messages the download toast shows, supplied by the frontend so the text follows the
+/// interface language instead of being duplicated here.
+#[derive(Clone, Deserialize)]
+struct DownloadLabels {
+    /// Shown while the bytes are being fetched
+    working: String,
+    /// Shown afterwards, `{path}` replaced by the file that was written
+    saved: String,
+    /// Shown when the fetch or the write fails, `{msg}` replaced by the reason
+    failed: String,
+}
+
+impl Default for DownloadLabels {
+    fn default() -> Self {
+        Self {
+            working: "正在下载，请稍候…".to_string(),
+            saved: "已保存到 {path}".to_string(),
+            failed: "下载失败：{msg}".to_string(),
+        }
+    }
+}
+
+/// Updates the toast text before a device is opened, so each LuCI page carries the current
+/// interface language. The frontend calls this once at startup and on every language change.
+#[tauri::command]
+fn set_download_labels(state: tauri::State<'_, AppState>, labels: DownloadLabels) {
+    if let Ok(mut current) = state.download_labels.lock() {
+        *current = labels;
+    }
+}
+
+fn current_download_script(state: &AppState) -> String {
+    let labels = state
+        .download_labels
+        .lock()
+        .map(|labels| labels.clone())
+        .unwrap_or_default();
+    download_script(&labels)
+}
+
+/// Injected into LuCI pages so their download buttons produce a file and a message.
+///
+/// LuCI 21.02 and later call `form.submit()` on a form built for the purpose, and `submit()` fires
+/// no submit event, so the prototype is patched as well; older pages post the form normally, which
+/// the capture-phase listener catches. Both are in the document from document-start, before LuCI's
+/// own modules run.
+fn download_script(labels: &DownloadLabels) -> String {
+    let labels = serde_json::json!({
+        "working": labels.working,
+        "saved": labels.saved,
+        "failed": labels.failed,
+    })
+    .to_string();
+
+    TEMPLATE_DOWNLOAD.replace("__LABELS__", &labels)
+}
+
+const TEMPLATE_DOWNLOAD: &str = r#"(function () {
+  if (window.__xlhDl) return;
+  // The app itself is served from tauri:// or *.localhost; only router pages need this.
+  var host = location.hostname || '';
+  if (location.protocol === 'tauri:' || /(^|\.)localhost$/.test(host)) return;
+  window.__xlhDl = true;
+
+  var L = __LABELS__;
+  var RE = /\/(?:cgi-backup|cgi-download|mtdblock)(?:[\/?#]|$)|\/backup\/download(?:[\/?#]|$)/i;
+  var box = null;
+  var hideTimer = 0;
+
+  function style() {
+    if (document.getElementById('__xlh-dl-style')) return;
+    var s = document.createElement('style');
+    s.id = '__xlh-dl-style';
+    s.textContent = '@keyframes __xlhSpin{to{transform:rotate(360deg)}}';
+    (document.head || document.documentElement).appendChild(s);
+  }
+
+  // One toast at the bottom: spinner while fetching, then the outcome for a few seconds.
+  function show(text, spinning, ttl) {
+    if (!document.body) return;
+    style();
+    if (!box || !box.parentNode) {
+      box = document.createElement('div');
+      box.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);' +
+        'z-index:2147483647;display:flex;align-items:center;gap:9px;' +
+        'max-width:min(560px,calc(100vw - 32px));padding:10px 14px;border-radius:10px;' +
+        'background:rgba(17,24,39,.94);color:#f8fafc;box-shadow:0 8px 24px rgba(0,0,0,.3);' +
+        'font:13px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;' +
+        'word-break:break-all;';
+      document.body.appendChild(box);
+    }
+    box.textContent = '';
+    if (spinning) {
+      var dot = document.createElement('span');
+      dot.style.cssText = 'flex:0 0 auto;width:14px;height:14px;border-radius:50%;' +
+        'border:2px solid rgba(248,250,252,.3);border-top-color:#f8fafc;' +
+        'animation:__xlhSpin .8s linear infinite;';
+      box.appendChild(dot);
+    }
+    box.appendChild(document.createTextNode(text));
+    clearTimeout(hideTimer);
+    if (ttl) {
+      hideTimer = setTimeout(function () { if (box) { box.remove(); box = null; } }, ttl);
+    }
+  }
+
+  function toBase64(bytes) {
+    var chunk = 0x8000, out = '';
+    for (var i = 0; i < bytes.length; i += chunk) {
+      out += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return btoa(out);
+  }
+
+  function fileName(res, url) {
+    var cd = '';
+    try { cd = res.headers.get('Content-Disposition') || ''; } catch (e) {}
+    var m = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(cd);
+    if (m) { try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; } }
+    try {
+      var last = new URL(url, location.href).pathname.split('/').pop();
+      if (last) return last;
+    } catch (e) {}
+    return 'download';
+  }
+
+  // Fetch the same request the browser was about to make, then hand the bytes to the app.
+  function grab(url, method, body) {
+    var bridge = window.__TAURI_INTERNALS__;
+    if (!bridge || typeof bridge.invoke !== 'function') {
+      show(L.failed.replace('{msg}', 'no-bridge'), false, 9000);
+      return;
+    }
+    show(L.working, true, 0);
+    var init = { method: method, credentials: 'same-origin' };
+    if (body) init.body = body;
+    fetch(url, init).then(function (res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      var name = fileName(res, url);
+      return res.arrayBuffer().then(function (buf) {
+        var bytes = new Uint8Array(buf);
+        if (!bytes.length) throw new Error('empty');
+        return bridge.invoke('save_download', { name: name, data: toBase64(bytes) });
+      });
+    }).then(function (path) {
+      show(L.saved.replace('{path}', String(path)), false, 8000);
+    }).catch(function (err) {
+      var msg = err && err.message ? err.message : String(err);
+      show(L.failed.replace('{msg}', msg), false, 10000);
+    });
+  }
+
+  function fields(form) {
+    var out = new URLSearchParams();
+    var els = form.elements || [];
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      if (!el || !el.name || el.disabled) continue;
+      if ((el.type === 'checkbox' || el.type === 'radio') && !el.checked) continue;
+      out.append(el.name, el.value == null ? '' : el.value);
+    }
+    return out;
+  }
+
+  function isDownload(url) { return !!url && RE.test(url); }
+
+  // LuCI's backup button calls submit() directly, which fires no submit event.
+  if (typeof HTMLFormElement !== 'undefined') {
+    var nativeSubmit = HTMLFormElement.prototype.submit;
+    HTMLFormElement.prototype.submit = function () {
+      if (isDownload(this.action)) { grab(this.action, 'POST', fields(this)); return; }
+      return nativeSubmit.apply(this, arguments);
+    };
+  }
+
+  document.addEventListener('submit', function (ev) {
+    var form = ev.target;
+    if (!form || !isDownload(form.action)) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    grab(form.action, (form.method || 'post').toUpperCase(), fields(form));
+  }, true);
+
+  document.addEventListener('click', function (ev) {
+    var node = ev.target;
+    var a = node && node.closest ? node.closest('a[href]') : null;
+    if (!a || !(isDownload(a.href) || a.hasAttribute('download'))) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    grab(a.href, 'GET', null);
+  }, true);
+})();"#;
+
 /// Builds the LuCI entry URL for a device.
 /// It points at /cgi-bin/luci/ rather than the site root: the root answers with a meta-refresh page
 /// that then jumps to the login page, costing two loads and confusing the auto-login timing.
@@ -1029,6 +1318,8 @@ async fn open_device(
     }
     // Top toolbar (back / home / device name / refresh)
     builder = builder.initialization_script(luci_toolbar_script(&device.name, &home_origin, false));
+    // Downloads are intercepted from document-start, before LuCI installs its own click handlers.
+    builder = builder.initialization_script(current_download_script(&state));
 
     // The toolbar's Home button navigates to xlucihub://home: intercept it, raise the main window,
     // and leave this window untouched; create the main window if it is gone. Returning false cancels the navigation.
@@ -1116,6 +1407,7 @@ try{{if(window.__xlhSetTitle)window.__xlhSetTitle(n);}}catch(e){{}}}})();",
             script,
             #[cfg(desktop)]
             toolbar,
+            download: current_download_script(state),
         };
     }
 
@@ -1151,6 +1443,7 @@ pub fn run() {
     let builder = builder
         .manage(AppState {
             pending_login: Mutex::new(PendingLogin::default()),
+            download_labels: Mutex::new(DownloadLabels::default()),
         })
         .on_page_load(|webview, payload| {
             if payload.event() != tauri::webview::PageLoadEvent::Finished {
@@ -1191,6 +1484,17 @@ pub fn run() {
                 }
             }
 
+            // In-place navigation has no document-start hook, so re-install the download
+            // interceptor after each load. It dedupes on __xlhDl and is kept like the toolbar.
+            let download = state
+                .pending_login
+                .lock()
+                .map(|p| p.download.clone())
+                .unwrap_or_default();
+            if !download.is_empty() {
+                let _ = webview.eval(download);
+            }
+
             // Clear the one-shot script (session write / auto-login) after injecting, so a reload does not log in twice
             if let Ok(mut pending) = state.pending_login.lock() {
                 if pending.host == host {
@@ -1211,7 +1515,9 @@ pub fn run() {
             is_desktop_app,
             encode_device_list,
             decode_device_list,
-            import_devices
+            import_devices,
+            save_download,
+            set_download_labels
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -1311,6 +1617,14 @@ mod tests {
         assert_eq!(devices[0].id, "dup");
         assert_ne!(devices[1].id, "dup", "a reused id has to be replaced");
         assert!(devices[1].id.starts_with("imported-"));
+    }
+
+    #[test]
+    fn download_names_cannot_escape_the_download_folder() {
+        let name = sanitize_file_name("  ../../etc/passwd?.tar.gz  ");
+        assert!(!name.contains('/') && !name.contains('\\'), "no path separators");
+        assert!(!name.contains('?') && !name.starts_with('.'), "no unsafe leading characters");
+        assert_eq!(sanitize_file_name(" ... "), "download");
     }
 
     #[test]

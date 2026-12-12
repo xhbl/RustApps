@@ -8,6 +8,18 @@
     "opener:default",
     "core:webview:allow-create-webview-window",
     "core:window:allow-set-focus",
-    "core:window:allow-set-title"
+    "core:window:allow-set-title",
+    "allow-list-devices",
+    "allow-save-device",
+    "allow-delete-device",
+    "allow-reorder-devices",
+    "allow-reboot-device",
+    "allow-probe-devices",
+    "allow-open-device",
+    "allow-is-desktop-app",
+    "allow-encode-device-list",
+    "allow-decode-device-list",
+    "allow-import-devices",
+    "allow-set-download-labels"
   ]
 }
