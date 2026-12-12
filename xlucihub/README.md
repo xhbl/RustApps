@@ -137,7 +137,7 @@ The list is stored in a `devices.json` file in the app's data folder:
 | --- | --- |
 | Windows | `%APPDATA%\com.xhbl.xlucihub\` |
 | Android | the app's private storage (not accessible without root) |
-| Linux | `~/.config/com.xhbl.xlucihub/` |
+| Linux | `~/.local/share/com.xhbl.xlucihub/` (or `$XDG_DATA_HOME/com.xhbl.xlucihub/`) |
 | macOS | `~/Library/Application Support/com.xhbl.xlucihub/` |
 
 **Passwords are stored in that file as plain text.** Keep it in mind if you share the machine or back the folder up. On Android the file lives in the app's private directory, which other apps cannot read.
@@ -159,6 +159,13 @@ Uninstalling the app removes the file, and with it the device list. To carry the
 **The Windows app does not start.** Install the WebView2 Runtime.
 
 **macOS refuses to open the app.** Right-click → **Open** → **Open** once; it will launch normally afterwards.
+
+---
+
+## Documentation
+
+- **[docs/CONFIG.md](docs/CONFIG.md)** — building and packaging each platform, where the data lives, the export format, and how the LuCI window is put together.
+- **[docs/CHANGELOG.md](docs/CHANGELOG.md)** — what each release changed.
 
 ---
 

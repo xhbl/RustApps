@@ -11,7 +11,7 @@ The applications in this project are cross-platform. Windows binaries are availa
 |-----------|-------------|----------------|
 | [xtswpr](xtswpr) | A terminal-based classic Minesweeper game | [v1.3.36](xtswpr/target/release/xtswpr.exe?raw=true) |
 | [xwaf](xwaf) | A tool to eXecute Audio/Video transcoding With FFmpeg | [v1.0.36](xwaf/target/release/xwaf.exe?raw=true) |
-| [xlucihub](xlucihub) | A device manager for OpenWrt LuCI routers (Windows + Android) | [v1.0.2](xlucihub/src-tauri/target/xlucihub-1.0.2-windows-x86_64.zip?raw=true) |
+| [xlucihub](xlucihub) | A device manager for OpenWrt LuCI routers | [v1.0.2](../../releases/xlucihub-v1.0.2) |
 
 ---
 

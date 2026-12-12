@@ -1,0 +1,26 @@
+# Changelog
+
+What each release changed, newest first.
+
+## 1.0.2
+
+Changes since 1.0.1.
+
+- **The device list can be exported and imported.** Settings has a **Device data** row with an **Export** button that turns the list into one line of text, and an **Import** button that takes it back on the same machine or another one. Both take an optional passphrase: with one, the text is sealed with AES-256-GCM under a key stretched from the passphrase, so the router passwords inside are not readable to anyone who happens to see it; without one, the text is only encoded. The frontend never does the encoding or the sealing itself, because the window is served from a custom scheme that is not a secure context on Linux and macOS, where `window.crypto.subtle` is not guaranteed to exist.
+- **Import replaces the list, and says so first.** A non-empty list asks for confirmation before it is overwritten, and a record with a missing or repeated id is given a fresh one. Import also reads a plain JSON array, a bare base64 blob whose prefix was cut off on the way, and text carrying the spaces and line breaks a paste picks up.
+- **Failures are reported in your language.** The backend returns short reasons (`need-password`, `wrong-password`, `bad-format`, `no-host:3`, …) and the interface translates them, so a wrong passphrase is not answered with a message in the other language.
+- **Fixed:** dialogs no longer close while the mouse is being dragged. Pressing inside a text box, dragging over the text and releasing outside the panel used to land a click on the backdrop and dismiss the dialog mid-drag; a backdrop now closes only when the press both starts and ends on it. The export panel, the confirmations for import / reboot / delete and the device form all behave this way.
+- **Documentation:** the README describes the export / import row and what an export contains, and the project gained `docs/CONFIG.md`.
+
+## 1.0.1
+
+First release.
+
+- **Every router in one list.** Name, address, login and live status per device, as cards; the footer counts how many are online.
+- **Straight into LuCI.** A card opens the device's web interface and signs in for you by posting the credentials to `/cgi-bin/luci/`, with a "signing in" sheet covering the page until it is done — the LuCI login form is never shown.
+- **Status without opening anything.** A probe checks the port, signs in and asks ubus for the board and system info, so each card can show model, firmware, uptime and memory use.
+- **Reboot from the list**, over the same ubus connection, behind a confirmation.
+- **Enable / disable**, **drag to reorder** (long press, then drag — mouse or finger), and separate switches to hide disabled and currently offline devices.
+- **Desktop and Android from one codebase.** On the desktop each device opens in its own window, or in the main window when multi-window is switched off; on Android it is always the main window, and the page is kept clear of the notch and the navigation bar in both landscape directions.
+- **English and Simplified Chinese**, following the system or chosen in Settings, with the window title following the same setting.
+- **Packaging for every platform**: a single-exe zip for Windows, one universal APK for Android, a tarball for Linux (built in a container so it runs on a glibc older than the build host's), and a universal `.app` in a zip for macOS.
