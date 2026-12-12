@@ -1001,7 +1001,11 @@ fn luci_toolbar_script(name: &str, home_origin: &str, inplace: bool) -> String {
       push.textContent =
         'html{padding-top:' + total + 'px !important;box-sizing:border-box !important}' +
         'body{padding-bottom:0 !important}' +
-        'header,nav,.navbar,.mainmenu,#mainmenu{top:' + total + 'px !important}';
+        'header,nav,.navbar,.mainmenu,#mainmenu{top:' + total + 'px !important}' +
+        // LuCI positions #modal_overlay at top:0 with a small margin, so its dialogs
+        // (including the file-upload dialog) sit behind our fixed toolbar. Shift only
+        // the overlay's content down; its dark backdrop still covers the whole page.
+        '#modal_overlay{padding-top:' + total + 'px !important;box-sizing:border-box !important}';
       (document.head || root).appendChild(push);
     } catch (e) {}
   }

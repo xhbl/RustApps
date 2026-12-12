@@ -1,12 +1,16 @@
 package com.xhbl.xlucihub
 
+import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.View
-import android.webkit.WebView
+import android.webkit.*
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -15,6 +19,7 @@ import androidx.webkit.WebViewCompat
 
 class MainActivity : TauriActivity() {
   private var askedLocalNetwork = false
+  private var pendingFileCallback: ValueCallback<Array<Uri?>?>? = null
 
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
@@ -76,6 +81,114 @@ class MainActivity : TauriActivity() {
 
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
+
+    // Tauri's generated client assumes the chooser intent always has a MIME type. LuCI's file
+    // inputs carry no `accept`, so that assumption threw before a picker appeared and uploads did
+    // nothing. Keep the generated client for dialogs, permissions and console messages, but wrap
+    // it with a chooser that tolerates an empty accept list and answers its callback exactly once.
+    val original = webView.webChromeClient
+    webView.webChromeClient = object : WebChromeClient() {
+      override fun onShowFileChooser(
+        view: WebView,
+        filePathCallback: ValueCallback<Array<Uri?>?>,
+        params: FileChooserParams
+      ): Boolean {
+        pendingFileCallback?.onReceiveValue(null)
+        pendingFileCallback = filePathCallback
+
+        val intent = try { params.createIntent() } catch (e: Exception) { null }
+        if (intent == null) {
+          pendingFileCallback = null
+          filePathCallback.onReceiveValue(null)
+          return false
+        }
+
+        val types = LinkedHashSet<String>()
+        val mime = MimeTypeMap.getSingleton()
+        for (raw in params.acceptTypes ?: arrayOf<String>()) {
+          val type = raw.trim()
+          if (type.isEmpty()) continue
+          if (type.startsWith(".")) {
+            mime.getMimeTypeFromExtension(type.substring(1))?.let { types.add(it) }
+          } else {
+            type.split(",").map { it.trim() }.filter { it.isNotEmpty() }.forEach { types.add(it) }
+          }
+        }
+        if (intent.type.isNullOrEmpty()) intent.type = types.firstOrNull() ?: "*/*"
+        if (types.isNotEmpty()) {
+          if (intent.type!!.startsWith(".")) intent.type = types.first()
+          if (types.size > 1) intent.putExtra(Intent.EXTRA_MIME_TYPES, types.toTypedArray())
+        }
+        if (params.mode == FileChooserParams.MODE_OPEN_MULTIPLE) {
+          intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        }
+
+        this@MainActivity.launchActivityForResult(intent) { result ->
+          val callback = pendingFileCallback
+          pendingFileCallback = null
+          val data = result?.data
+          val uris = if (result?.resultCode == Activity.RESULT_OK && data != null) {
+            val clip = data.clipData
+            if (clip != null && clip.itemCount > 0) {
+              Array(clip.itemCount) { index -> clip.getItemAt(index).uri }
+            } else {
+              data.data?.let { arrayOf<Uri?>(it) }
+            }
+          } else {
+            null
+          }
+          callback?.onReceiveValue(uris)
+        }
+        return true
+      }
+
+      override fun onJsAlert(view: WebView, url: String, message: String, result: JsResult): Boolean =
+        original?.onJsAlert(view, url, message, result) ?: super.onJsAlert(view, url, message, result)
+
+      override fun onJsConfirm(view: WebView, url: String, message: String, result: JsResult): Boolean =
+        original?.onJsConfirm(view, url, message, result) ?: super.onJsConfirm(view, url, message, result)
+
+      override fun onJsPrompt(
+        view: WebView,
+        url: String,
+        message: String,
+        defaultValue: String,
+        result: JsPromptResult
+      ): Boolean = original?.onJsPrompt(view, url, message, defaultValue, result)
+        ?: super.onJsPrompt(view, url, message, defaultValue, result)
+
+      override fun onPermissionRequest(request: PermissionRequest) {
+        original?.onPermissionRequest(request) ?: super.onPermissionRequest(request)
+      }
+
+      override fun onGeolocationPermissionsShowPrompt(
+        origin: String,
+        callback: GeolocationPermissions.Callback
+      ) {
+        original?.onGeolocationPermissionsShowPrompt(origin, callback)
+          ?: super.onGeolocationPermissionsShowPrompt(origin, callback)
+      }
+
+      override fun onConsoleMessage(message: ConsoleMessage): Boolean =
+        original?.onConsoleMessage(message) ?: super.onConsoleMessage(message)
+
+      override fun getDefaultVideoPoster(): Bitmap {
+        val poster = original?.getDefaultVideoPoster() ?: super.getDefaultVideoPoster()
+        return poster ?: Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+      }
+
+      override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+        original?.onShowCustomView(view, callback) ?: super.onShowCustomView(view, callback)
+      }
+
+      override fun onHideCustomView() {
+        original?.onHideCustomView() ?: super.onHideCustomView()
+      }
+
+      override fun onReceivedTitle(view: WebView, title: String) {
+        original?.onReceivedTitle(view, title) ?: super.onReceivedTitle(view, title)
+      }
+    }
 
     // In edge-to-edge mode the decorView's statusBars top inset is often 0,
     // so the real height is read from the status_bar_height resource.
@@ -302,7 +415,11 @@ class MainActivity : TauriActivity() {
           push.textContent =
             'html{padding-top:' + total + 'px !important;box-sizing:border-box !important}' +
             'body{padding-bottom:0 !important}' +
-            'header,nav,.navbar,.mainmenu,#mainmenu{top:' + total + 'px !important}';
+            'header,nav,.navbar,.mainmenu,#mainmenu{top:' + total + 'px !important}' +
+            // LuCI anchors its modal overlay at top:0 with only a small margin, so dialogs
+            // (including the file picker dialog) hide behind our fixed toolbar. Push only
+            // the overlay content down; the dark backdrop still covers the whole viewport.
+            '#modal_overlay{padding-top:' + total + 'px !important;box-sizing:border-box !important}';
           (document.head || root).appendChild(push);
         } catch (e) {}
       }

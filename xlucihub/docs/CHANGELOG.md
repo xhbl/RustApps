@@ -2,6 +2,13 @@
 
 What each release changed, newest first.
 
+## 1.0.7
+
+Changes since 1.0.6.
+
+- **Android uploads work again.** LuCI's file inputs have no `accept` attribute, which made the generated file chooser throw before showing a picker. The app now supplies a chooser that accepts any file type, handles multiple selection and answers the web callback once on cancel.
+- **LuCI dialogs clear the app toolbar.** Modal overlays are anchored at the viewport top, so upload dialogs hid behind the fixed toolbar. The injected style now shifts overlay content below the toolbar while keeping the backdrop full-screen.
+
 ## 1.0.6
 
 Changes since 1.0.5.
